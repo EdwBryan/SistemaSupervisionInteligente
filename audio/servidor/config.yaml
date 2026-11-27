@@ -1,0 +1,110 @@
+# Configuración del servidor en vivo (Fases 4 y 5).
+
+perfil: auto # desarrollo, laptop_gpu o auto (sección 8.7 de contexto_sistema_asistencia.md)
+
+perfiles:
+  desarrollo:
+    dispositivo: cpu
+    modelo_whisper: small
+    computo_whisper: int8
+  laptop_gpu:
+    dispositivo: cuda
+    modelo_whisper: medium
+    computo_whisper: float16
+
+reconocimiento_nombre:
+  idioma: es
+  # Puntaje de rapidfuzz (0-100) para aceptar una coincidencia de apellido.
+  # Probado subirlo a 92 para frenar alucinaciones cortas de Whisper que
+  # coinciden por casualidad con un apellido ("¡Gracias!" -> "García", 83
+  # puntos) — pero eso también bloqueaba intentos reales de decir un
+  # apellido que Whisper transcribe imperfecto ("Arwis Chignis" por "Arhuis
+  # Chigne", también 83 puntos: el mismo puntaje que la alucinación, no se
+  # pueden separar solo con el umbral). Se deja en 80 y la defensa real
+  # contra alucinaciones es el límite de palabras de abajo
+  # (MAXIMO_PALABRAS_LLAMADO en nombre_profesor.py): un llamado mal
+  # entendido ocasionalmente solo produce un "repetir" visible, no marca a
+  # nadie mal — el respaldo manual sigue ahí para corregirlo.
+  umbral_apellido: 80
+  # Heurística mientras no haya voz del profesor inscrita (sección 13): se
+  # trata como "profesor" lo que llega por este nombre de canal. Por
+  # defecto era 'laptop' (el micrófono de la laptop), pero en una prueba
+  # real esa señal puede llegar muy baja o lejana para Whisper. Si en tu
+  # prueba usas un celular como canal del profesor (alguien lo sostiene
+  # cerca y dice solo el apellido), cambia esto al nombre de canal que esa
+  # persona escriba al conectarse en /microfono — debe ser EXACTAMENTE igual.
+  canal_profesor: profesor
+
+respuestas_validas: [presente, aqui, aca, si]
+
+# Si es true (lo normal, sección 8.4): la respuesta del estudiante tiene
+# que contener una de las palabras de arriba para identificarlo — esto
+# descarta risas, conversaciones y ruido. Si es false, se toma asistencia
+# solo con la detección de voz: cualquier cosa corta que diga un estudiante
+# dispara la identificación, sin importar qué dijo. Probado en vivo: la
+# transcripción falla demasiado seguido (Whisper pequeño en CPU con
+# palabras sueltas en español) como para exigirla de forma confiable.
+# RIESGO al poner false: en un salón real con conversaciones de fondo,
+# cualquier estudiante que hable cerca de su celular puede quedar marcado
+# sin haber dicho "presente" — el único filtro que queda es la confianza
+# alta del modelo de voz. Volver a true antes de usarlo en una clase real
+# con el salón lleno.
+exigir_respuesta_valida: false
+
+segmentacion:
+  # Cuántos dB por debajo del pico de la ventana ya cuentan como silencio.
+  # Un valor alto (más "permisivo") detecta como voz hasta ruido de fondo
+  # bajo; en una sala real con murmullo o eco, eso dispara transcripciones
+  # de Whisper por nada (y hasta alucinaciones, sección 8.4). Bajarlo exige
+  # que el sonido esté más cerca del pico de la ventana para contar como
+  # voz. Si todavía detecta de más, bajar más este número; si deja de
+  # detectar respuestas reales, subirlo.
+  umbral_silencio_db: 20.0
+
+# Umbrales de la Fase 1 (modelo_asistencia/salidas/modelo.joblib), pensados
+# para audio limpio de enrolamiento: umbral_alto≈0.50, umbral_bajo≈0.25,
+# umbral_similitud≈0.465. En una prueba real con el celular a distancia
+# normal (no pegado a la boca), la confianza de un estudiante que SÍ tiene
+# huella de voz y SÍ es quien dice ser anduvo entre 0.11 y 0.23 — muy por
+# debajo. Bajar esto a propósito para que el sistema funcione a distancia
+# real, aceptando el costo: más riesgo de identificar mal a alguien (el
+# umbral original se calibró para <1% de falsos aceptados). Antes de bajar
+# más, revisar en consola la línea "[identificacion] ... mejores=[...]" —
+# si el primer candidato de esa lista casi siempre es la persona correcta
+# (solo con poca confianza), bajar es razonablemente seguro; si no, hay que
+# subirlo de nuevo.
+#
+# Probado bajar umbral_alto a 0.15 tras ver a Walter rozando el 0.20 — pero
+# en la siguiente prueba real se coló un falso positivo real a 0.165
+# (ruido/alucinación identificado como "Diego Flores Rodríguez", que ni
+# siquiera estaba presente), y los intentos genuinos de Walter en esa misma
+# ronda fueron MÁS BAJOS que ese falso positivo (0.098-0.14). Conclusión,
+# confirmada con dos pruebas reales: no existe un umbral que atrape a
+# Walter de forma confiable sin también aceptar ruido como si fuera otro
+# estudiante — su señal real y el piso de ruido se superponen demasiado en
+# este celular/sala. Se vuelve a subir para no seguir aceptando falsos
+# positivos; para Walter específicamente, usar el botón "Presente" manual
+# del panel. En cambio, con otras personas con mejor separación de voz
+# (confirmado con Renzo: 0.27-0.47, muy por encima del ruido) el
+# reconocimiento automático sí funciona bien.
+#
+# Tercera prueba real con 0.28: cero falsos positivos en toda una sesión
+# larga (ni el ruido del laptop, ni intentos ambiguos como "por ejemplo" o
+# "¿dónde está el video?" se colaron), y Renzo se siguió reconociendo bien
+# (0.58-0.66). El mejor intento de Walter esa vez fue 0.246 — no cruzó por
+# poco. Se baja a 0.24 para capturar justo ese caso, confirmado que no
+# reabre ninguno de los falsos positivos ya vistos (todos quedaron por
+# debajo de 0.24). Esto no garantiza reconocer a Walter siempre — varios de
+# sus intentos en esa misma sesión fueron bastante más bajos (0.137-0.19) —
+# pero sí mejora las chances sin repetir el error de antes.
+umbrales_decision:
+  umbral_alto: 0.24
+  umbral_bajo: 0.15
+  umbral_similitud: 0.35
+
+asistencia:
+  ventana_llamado_s: 8.0
+
+servidor:
+  frecuencia_hz: 16000
+  ventana_procesamiento_s: 1.5

@@ -21,3 +21,10 @@ imagen/calibracion/*.csv
 
 # Herramientas descargadas (cloudflared)
 herramientas/
+
+# Datos personales (Ley 29733): las voces y la lista de alumnos no se suben
+audio/registro_voces/grabaciones/
+audio/docs/estudiantes.csv
+
+# Copia duplicada del proyecto
+/SistemaSupervisionInteligente/

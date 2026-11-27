@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Micrófono de aula</title>
+<style>
+  :root { --azul:#2563eb; --verde:#16a34a; --rojo:#dc2626; --fondo:#f8fafc; --texto:#0f172a; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--fondo);
+    color: var(--texto);
+    font-size: 18px;
+  }
+  .pantalla {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 28px 20px 56px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 { font-size: 1.4rem; margin: 0; }
+  p { margin: 0; }
+  button {
+    font-size: 1.1rem;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    width: 100%;
+  }
+  button.primario { background: var(--azul); color: white; }
+  button.peligro { background: var(--rojo); color: white; }
+  input[type="text"], input[type="password"] {
+    font-size: 1.1rem;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    width: 100%;
+  }
+  .barra-nivel { height: 24px; border-radius: 12px; background: #e2e8f0; overflow: hidden; }
+  .barra-nivel-relleno { height: 100%; width: 0%; background: var(--verde); transition: width 0.1s; }
+  .estado { text-align: center; font-weight: 600; }
+  .estado.conectado { color: var(--verde); }
+  .estado.reconectando { color: #b45309; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="pantalla">
+  <h1>Micrófono de aula</h1>
+
+  <div id="bloque-conectar">
+    <p>Este celular transmite audio en vivo al servidor de asistencia. No guarda nada en el celular.</p>
+    <input type="password" id="campo-pin" inputmode="numeric" placeholder="PIN" />
+    <input type="text" id="campo-canal" placeholder="Nombre del canal (ej. fondo, frente izquierda)" />
+    <button class="primario" id="boton-conectar">Conectar</button>
+    <p class="estado" id="error-conectar" style="color:#991b1b"></p>
+  </div>
+
+  <div id="bloque-conectado" hidden>
+    <p class="estado" id="texto-estado">Conectado</p>
+    <div class="barra-nivel"><div class="barra-nivel-relleno" id="relleno-nivel"></div></div>
+    <button class="peligro" id="boton-desconectar">Desconectar</button>
+  </div>
+</main>
+
+<script type="module">
+import { conectar, desconectar } from "/cliente_celular/microfono.js";
+
+document.getElementById("boton-conectar").addEventListener("click", async () => {
+  const pin = document.getElementById("campo-pin").value.trim();
+  const canal = document.getElementById("campo-canal").value.trim();
+  const errorEl = document.getElementById("error-conectar");
+  errorEl.textContent = "";
+  if (!pin || !canal) {
+    errorEl.textContent = "Completa el PIN y el nombre del canal.";
+    return;
+  }
+  try {
+    await conectar(pin, canal, actualizarNivel, actualizarEstado);
+    document.getElementById("bloque-conectar").hidden = true;
+    document.getElementById("bloque-conectado").hidden = false;
+  } catch (_error) {
+    errorEl.textContent = "No se pudo acceder al micrófono. Revisa los permisos del navegador.";
+  }
+});
+
+document.getElementById("boton-desconectar").addEventListener("click", () => {
+  desconectar();
+  document.getElementById("bloque-conectar").hidden = false;
+  document.getElementById("bloque-conectado").hidden = true;
+  document.getElementById("relleno-nivel").style.width = "0%";
+});
+
+function actualizarNivel(rms) {
+  const porcentaje = Math.min(100, Math.round(rms * 400));
+  document.getElementById("relleno-nivel").style.width = `${porcentaje}%`;
+}
+
+function actualizarEstado(estado) {
+  const el = document.getElementById("texto-estado");
+  el.className = `estado ${estado}`;
+  el.textContent = estado === "conectado" ? "Conectado, transmitiendo" : "Sin señal, reconectando…";
+}
+</script>
+</body>
+</html>

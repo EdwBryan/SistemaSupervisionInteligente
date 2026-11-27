@@ -1,0 +1,8 @@
+certificados/
+grabaciones_sesion/
+asistencia.db
+salidas_asistencia/
+depuracion_audio/
+logs/
+__pycache__/
+*.pyc

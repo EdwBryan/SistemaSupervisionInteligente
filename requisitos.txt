@@ -7,4 +7,5 @@ scikit-image
 seaborn
 lap
 # Modelos entrenados de PREDICCION (.pkl)
-scikit-learn
+scikit-learn==1.9.1
+websockets

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Panel de avance</title>
+<style>
+  :root { --azul:#2563eb; --rojo:#dc2626; --fondo:#f8fafc; --texto:#0f172a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--fondo); color:var(--texto); }
+  .contenedor { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.4rem; }
+  input, select, button { font-size: 1rem; padding: 10px; border-radius: 8px; border:1px solid #cbd5e1; }
+  button { cursor:pointer; background: var(--azul); color:white; border:none; font-weight:600; }
+  button.peligro { background: var(--rojo); }
+  table { width:100%; border-collapse: collapse; margin-top: 16px; font-size: 0.9rem; }
+  th, td { text-align:left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+  tr.incompleto { background: #fef3c7; }
+  tr.sin-consentimiento { background: #fee2e2; }
+  .barra-superior { display:flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  #imagen-qr { max-width: 260px; display:block; margin-top: 12px; }
+  .tabla-contenedor { overflow-x: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+  <h1>Panel de avance</h1>
+
+  <div id="bloque-pin">
+    <input type="password" id="campo-pin-admin" placeholder="PIN de administrador" />
+    <button id="boton-entrar">Entrar</button>
+    <p id="error-admin" style="color:#991b1b"></p>
+  </div>
+
+  <div id="bloque-panel" hidden>
+    <div class="barra-superior">
+      <label>Sesión:
+        <select id="selector-sesion">
+          <option value="1">1</option>
+          <option value="2">2</option>
+        </select>
+      </label>
+      <button id="boton-actualizar">Actualizar</button>
+      <button id="boton-descargar-zip">Descargar todo en .zip</button>
+      <button id="boton-mostrar-qr">Mostrar QR del enlace</button>
+    </div>
+    <img id="imagen-qr" hidden alt="Código QR del enlace" />
+    <div class="tabla-contenedor">
+      <table>
+        <thead>
+          <tr><th>Estudiante</th><th>Tomas</th><th>Consentimiento</th><th>Dispositivo</th><th>Última grabación</th><th></th></tr>
+        </thead>
+        <tbody id="cuerpo-tabla"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+let pinAdmin = sessionStorage.getItem("pin_admin") || "";
+
+async function llamarApi(ruta, opciones = {}) {
+  const cabeceras = { ...(opciones.headers || {}), "X-Pin-Admin": pinAdmin };
+  return fetch(ruta, { ...opciones, headers: cabeceras });
+}
+
+document.getElementById("boton-entrar").addEventListener("click", async () => {
+  pinAdmin = document.getElementById("campo-pin-admin").value.trim();
+  const errorEl = document.getElementById("error-admin");
+  errorEl.textContent = "";
+  const respuesta = await llamarApi("/api/admin/estado?sesion=1");
+  if (!respuesta.ok) {
+    errorEl.textContent = respuesta.status === 429 ? "Demasiados intentos. Espera un minuto." : "PIN incorrecto.";
+    return;
+  }
+  sessionStorage.setItem("pin_admin", pinAdmin);
+  document.getElementById("bloque-pin").hidden = true;
+  document.getElementById("bloque-panel").hidden = false;
+  cargarTabla();
+});
+
+async function cargarTabla() {
+  const sesion = document.getElementById("selector-sesion").value;
+  const respuesta = await llamarApi(`/api/admin/estado?sesion=${sesion}`);
+  if (!respuesta.ok) return;
+  const datos = await respuesta.json();
+  const cuerpo = document.getElementById("cuerpo-tabla");
+  cuerpo.innerHTML = "";
+  datos.estudiantes.forEach((estudiante) => {
+    const fila = document.createElement("tr");
+    if (!estudiante.completo) fila.classList.add("incompleto");
+    if (!estudiante.consentimiento) fila.classList.add("sin-consentimiento");
+    fila.innerHTML = `
+      <td>${estudiante.nombre_original}</td>
+      <td>${estudiante.cantidad} de 12</td>
+      <td>${estudiante.consentimiento ? "Sí" : "No"}</td>
+      <td>${estudiante.dispositivo || "-"}</td>
+      <td>${estudiante.ultima_fecha || "-"}</td>
+      <td><button class="peligro boton-eliminar" data-slug="${estudiante.slug}">Eliminar</button></td>
+    `;
+    cuerpo.appendChild(fila);
+  });
+  cuerpo.querySelectorAll(".boton-eliminar").forEach((boton) => {
+    boton.addEventListener("click", async () => {
+      if (!confirm(`¿Eliminar todas las grabaciones de "${boton.dataset.slug}"? Esto no se puede deshacer.`)) return;
+      await llamarApi("/api/admin/eliminar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sesion: Number(sesion), estudiante: boton.dataset.slug }),
+      });
+      cargarTabla();
+    });
+  });
+}
+
+document.getElementById("boton-actualizar").addEventListener("click", cargarTabla);
+document.getElementById("selector-sesion").addEventListener("change", cargarTabla);
+
+document.getElementById("boton-descargar-zip").addEventListener("click", () => {
+  const sesion = document.getElementById("selector-sesion").value;
+  window.location.href = `/api/admin/zip?sesion=${sesion}&pin_admin=${encodeURIComponent(pinAdmin)}`;
+});
+
+document.getElementById("boton-mostrar-qr").addEventListener("click", async () => {
+  const respuesta = await llamarApi("/api/admin/qr");
+  if (!respuesta.ok) {
+    alert("Todavía no hay una dirección pública activa.");
+    return;
+  }
+  const blob = await respuesta.blob();
+  const imagen = document.getElementById("imagen-qr");
+  imagen.src = URL.createObjectURL(blob);
+  imagen.hidden = false;
+});
+</script>
+</body>
+</html>

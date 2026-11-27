@@ -1,0 +1,46 @@
+# Configuración del proyecto de identificación de voz.
+# Las rutas relativas se calculan desde la carpeta de este archivo.
+
+semilla: 42
+
+audio:
+  frecuencia_hz: 16000
+  recortar_silencio: true
+  margen_s: 0.3
+  umbral_silencio_db: 35
+  largo_minimo_s: 0.5
+
+rutas:
+  grabaciones: datos/grabaciones
+  sesion_entrenamiento: sesion1
+  sesion_prueba: sesion2
+  desconocidos: datos/desconocidos
+  ruido_aula: datos/ruido_aula
+  salidas: salidas
+
+embeddings:
+  backend: ecapa # ecapa o mfcc (mfcc solo para pruebas)
+  dispositivo: auto # auto, cpu o cuda
+
+aumento:
+  copias_por_audio: 4
+  ganancia_db: [-10, 6]
+  prob_reverberacion: 0.5
+  rt60_s: [0.2, 0.8]
+  prob_filtro_dispositivo: 0.5
+  prob_ruido: 0.8
+  snr_ruido_db: [5, 25]
+  prob_voces_fondo: 0.5
+  snr_voces_db: [5, 20]
+  voces_fondo: [2, 4]
+
+clasificador:
+  tipo: logreg # logreg, svm o mlp
+
+validacion:
+  clips_por_estudiante: 2
+
+decision:
+  falsos_aceptados_max: 0.01
+  min_desconocidos: 10
+  margen_candidatos: 0.15

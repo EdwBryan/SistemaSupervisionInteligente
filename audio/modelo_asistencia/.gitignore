@@ -1,0 +1,7 @@
+datos/
+salidas/
+config.local.yaml
+*.wav
+*.joblib
+__pycache__/
+*.pyc

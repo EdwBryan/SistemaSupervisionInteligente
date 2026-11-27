@@ -45,27 +45,26 @@ Forma de trabajo:
 ## Inicio rápido (Windows)
 
 1. Instalar **Python 3.12** marcando "Add Python to PATH".
-2. Descargar el repositorio (`git clone` o **Code → Download ZIP**).
-3. Doble clic en **`iniciar_app.bat`**: la primera vez crea el entorno e instala las librerías (necesita internet y tarda varios minutos); luego abre la página en `http://localhost:8501`.
-4. En la sección **Video**, pulsar **Iniciar cámara**. Cuando un objeto no permitido se mantiene 5 segundos, la captura pasa automáticamente a **Imágenes** y luego a **Predicciones**.
+2. Descomprimir el proyecto y dar doble clic en **`INICIAR.bat`** (es el único arranque).
+   La primera vez instala todo (VIDEO, IMAGEN, PREDICCIÓN y AUDIO): necesita internet y tarda varios minutos.
+3. Se abre la página en `http://localhost:8501`. En la ventana negra salen el **link público**, la **clave/PIN** y los links del micrófono del celular.
 
-Otras formas de uso:
+### Flujo de la presentación
 
-```
-iniciar_video.bat                                   # sistema de VIDEO en su propia ventana
-.venv\Scripts\python -m streamlit run app.py        # página, desde la terminal
-```
+1. **Asistencia (voz)**: escanear el QR con los celulares (datos móviles o cualquier wifi), poner el PIN y un nombre distinto en cada uno. Pulsar **Iniciar asistencia 1**, pasar lista y **Guardar asistencia 1**; luego sale la 2, la 3… y se van sumando. Al reconocer a alguien suena "Confirmado… asistencia registrada". El botón ↻ descarta la toma actual.
+2. **Video**: pulsar **Iniciar cámara**. Si un objeto no permitido se ve 5 s, salta la alarma.
+3. **Imágenes**: la captura se procesa sola. Se pueden borrar las que no sirvan.
+4. **Predicciones**: análisis del alumno. En *Revisión del docente* se elige quién es (lista de Asistencia) y si la alerta era correcta. Abajo, *Seguimiento del alumno* muestra su progreso (😊 aprueba / 😢 jala).
 
-Desde otra PC de la misma red, la página se abre con la dirección que aparece en su barra lateral (`http://<IP>:8501`). El video de la cámara usa además el puerto `8502`.
-
-### Acceso desde otras redes (link público)
-
-Doble clic en **`iniciar_publico.bat`** (después de haber usado `iniciar_app.bat` una vez). Descarga `cloudflared` (programa oficial de Cloudflare, sin cuenta) y crea un link público `https://…trycloudflare.com`, que funciona desde cualquier red (datos móviles, otra wifi).
-
-- El link y una **clave** aparecen en la ventana negra y en la barra lateral de la página.
-- Quien entra por el link debe ingresar la clave y **solo puede mirar**: los botones de la cámara solo están en la laptop anfitriona.
-- El link cambia cada vez que se inicia. Al cerrar la ventana negra, el link deja de funcionar.
+- Cada inicio da un link y una clave **nuevos**. Al cerrar la ventana negra, todo se apaga (el link viejo da error 1033).
+- Mientras haya celulares conectados, el micrófono de la laptop se pausa solo.
 
 ## Datos y privacidad
 
 Las capturas de las alarmas (`video/alertas/`) y los resultados generados (`resultados/`) **no se suben** al repositorio (ver `.gitignore`).
+
+- **Términos y condiciones:** al abrir la página hay que aceptarlos (consentimiento según la Ley N.° 29733). Cada aceptación se guarda en `resultados/consentimientos.csv`, sin IP ni nombre.
+- **Rostros difuminados:** en la página y en el video en vivo las caras salen borrosas (YOLO pose + Haar). Los modelos analizan la imagen original. Se activa o desactiva en la barra lateral (solo la laptop anfitriona).
+- **Sección "Privacidad y datos":** leyes del Perú (Constitución, Código Civil, Ley 29733 y su reglamento D.S. 016-2024-JUS, Ley 31814), normas ISO (27001, 27002, 27701, 29100, 42001) y cómo las cumple el sistema. El texto está en [`PRIVACIDAD.md`](PRIVACIDAD.md).
+
+Código: `integracion/privacidad.py`.

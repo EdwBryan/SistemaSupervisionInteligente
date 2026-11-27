@@ -7,7 +7,7 @@
 #   - procesar_captura_imagen(): modelos entrenados de PREDICCION
 #     (alumnos, 7 emociones, causas, consecuencias y riesgo).
 #
-# El codigo de PREDICCION (carpeta backend/) se usa sin modificar.
+# El codigo de PREDICCION (backend/) solo lleva los ajustes [INTEGRACION] (ver prediccion/ORIGEN.md).
 # ============================================================
 
 import os
@@ -63,7 +63,10 @@ class _ModeloCompartido:
             return self._modelo(*args, **kwargs)
 
 
-predictor._YOLO_BEST = _ModeloCompartido(_video.modelo_personalizado)
+# Desde la version nueva, PREDICCION guarda sus modelos YOLO en
+# objetos ModeloYolo (modelos_yolo.py). Se marca como ya cargado.
+predictor.YOLO_BEST.modelo = _ModeloCompartido(_video.modelo_personalizado)
+predictor.YOLO_BEST.carga = "cargado"
 
 
 # ============================================================
@@ -290,6 +293,26 @@ def listar_predicciones():
         lista.append(datos)
 
     return sorted(lista, key=lambda d: (d.get("timestamp") or "", d["generado"]))
+
+
+def guardar_revision(archivo_alerta, estudiante_id, revision):
+    """
+    Guarda la revision del docente sobre un alumno de la prediccion:
+    quien es (de la lista de AUDIO) y si la alerta era real o falsa.
+    """
+
+    ruta = _ruta_prediccion(archivo_alerta)
+
+    with open(ruta, "r", encoding="utf-8") as f:
+        datos = json.load(f)
+
+    estudiantes = [
+        {**e, "revision": revision} if e["id"] == estudiante_id else e
+        for e in datos.get("estudiantes", [])
+    ]
+
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump({**datos, "estudiantes": estudiantes}, f, indent=2, ensure_ascii=False)
 
 
 def completar_pendientes():

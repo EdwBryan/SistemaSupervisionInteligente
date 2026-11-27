@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .seguimiento import analizar_estudiantes
 from .seguimiento_contrato import EntradaSeguimiento, SalidaSeguimiento
+from .seguimiento_integracion import ErrorFuente
 
 
 class RutaDemoLocal(APIRoute):
@@ -27,9 +28,9 @@ class RutaDemoLocal(APIRoute):
                 return JSONResponse(status_code=403, content={"detail": "Seguimiento disponible solo como demo sintética local; requiere autenticación antes de un despliegue público."}, headers={"Cache-Control": "no-store"})
             cuerpo = bytearray()
             async for bloque in request.stream():
-                cuerpo.extend(bloque)
-                if len(cuerpo) > 2 * 1024 * 1024:
+                if len(cuerpo) + len(bloque) > 2 * 1024 * 1024:
                     return JSONResponse(status_code=413, content={"detail": "El JSON supera 2 MB"}, headers={"Cache-Control": "no-store"})
+                cuerpo.extend(bloque)
             request._body = bytes(cuerpo)  # Reutiliza la lectura acotada en la validación de FastAPI.
             try:
                 respuesta = await manejar(request)
@@ -57,6 +58,8 @@ async def seguimiento(entrada: EntradaSeguimiento):
     """
     try:
         return await run_in_threadpool(analizar_estudiantes, entrada)
+    except ErrorFuente as error:
+        return JSONResponse(status_code=422, content={"detail": str(error), "error_integracion": error.detalle})
     except ValidationError as error:
         detalle = [{"campo": ".".join(map(str, e["loc"])), "mensaje": e["msg"]} for e in error.errors()]
         raise HTTPException(422, detalle) from None
@@ -68,7 +71,8 @@ async def seguimiento(entrada: EntradaSeguimiento):
 async def ejemplo_seguimiento(caso: str):
     from pathlib import Path
     permitidos = {"juan", "sin_alerta", "identidad_desconocida", "insuficientes",
-                  "contradictorio", "duplicados", "aislado", "cambio_patron"}
+                  "contradictorio", "duplicados", "aislado", "cambio_patron", "coincidencia", "sin_adversos",
+                  "multimodal", "participacion"}
     if caso not in permitidos:
         raise HTTPException(404, "Ejemplo no disponible")
     ruta = Path(__file__).resolve().parents[3] / "ejemplos" / f"seguimiento_{caso}_sintetico.json"

@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+websockets
+sounddevice
+cryptography
+qrcode[pil]
+numpy
+scipy
+librosa
+soundfile
+pandas
+pyyaml
+faster-whisper
+rapidfuzz

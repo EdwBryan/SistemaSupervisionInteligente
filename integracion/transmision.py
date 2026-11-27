@@ -59,6 +59,25 @@ def clave_valida(ruta):
     return consulta.get("k", [""])[0].upper() == clave
 
 
+_cache_nivel = {"t": 0.0, "datos": {"canales": []}}
+_lock_nivel = threading.Lock()
+
+
+def niveles_audio():
+    """
+    Lee /api/canales de AUDIO como mucho cada 60 ms (varios navegadores
+    pueden estar mirando a la vez).
+    """
+
+    from integracion.panel_audio import _api
+
+    with _lock_nivel:
+        if time.time() - _cache_nivel["t"] > 0.06:
+            _cache_nivel["datos"] = _api("/api/canales") or {"canales": [], "sin_audio": True}
+            _cache_nivel["t"] = time.time()
+        return _cache_nivel["datos"]
+
+
 class ServidorVideo:
 
     def __init__(self, sesion, puerto=PUERTO_VIDEO):
@@ -87,7 +106,31 @@ class ServidorVideo:
             def log_message(self, *args):
                 pass
 
+            def _nivel(self):
+                """
+                Nivel de los microfonos de AUDIO para el medidor en vivo de la
+                pagina (se consulta ~12 veces por segundo).
+                """
+
+                if self.headers.get("Cf-Connecting-Ip") and not clave_valida(self.path):
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+
+                cuerpo = json.dumps(niveles_audio()).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
             def do_GET(self):
+
+                if self.path.startswith("/nivel.json"):
+                    self._nivel()
+                    return
 
                 if not self.path.startswith("/video.mjpg"):
                     self.send_response(404)

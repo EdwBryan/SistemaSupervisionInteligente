@@ -28,6 +28,8 @@ import modulo_imagen.config_imagen  # noqa: F401  (agrega video/ al path)
 from modulo_imagen.recepcion import detectar_objetos, detectar_objetos_camara
 from modulo_imagen import vigilante
 from integracion.transmision import ServidorVideo
+from integracion.bus_audio import publicar_alerta
+from integracion.privacidad import AJUSTES, difuminar_video
 
 from configuracion.config import CAMARA, TIEMPO_ALERTA
 from modulos.deteccion import dibujar_detecciones
@@ -59,11 +61,11 @@ def abrir_camara(indice):
     return cv2.VideoCapture(indice)
 
 
-# Texto que se muestra en la esquina del video
+# Texto por defecto de la esquina del video (editable en la pagina)
 NOMBRE_AULA = "Aula 301"
 
 
-def rotular(vista):
+def rotular(vista, aula=NOMBRE_AULA):
     """
     Barra inferior con la fecha/hora y el aula, como en una camara de
     vigilancia.
@@ -78,8 +80,11 @@ def rotular(vista):
     cv2.putText(vista, datetime.now().strftime("%d/%m/%Y %H:%M:%S"), (12, alto - 13),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
 
-    (w, _), _ = cv2.getTextSize(NOMBRE_AULA, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)
-    cv2.putText(vista, NOMBRE_AULA, (ancho - w - 12, alto - 13),
+    if not aula:
+        return vista
+
+    (w, _), _ = cv2.getTextSize(aula, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)
+    cv2.putText(vista, aula, (ancho - w - 12, alto - 13),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
 
     return vista
@@ -94,6 +99,7 @@ class SesionCamara:
     def __init__(self):
 
         self.activa = False
+        self.aula = NOMBRE_AULA
         self.error = None
         self.inicio_sesion = None
 
@@ -245,7 +251,9 @@ class SesionCamara:
                 self.detecciones = detecciones
 
                 # Fotograma para la pagina, con los dibujos de VIDEO
-                vista = frame.copy()
+                # (los rostros se difuminan solo en lo que se ve; VIDEO
+                # detecta y guarda la alerta con el fotograma original)
+                vista = difuminar_video(frame) if AJUSTES["difuminar"] else frame.copy()
 
                 cv2.putText(vista, f"Tiempo: {int(self.tiempo_mayor)}s / {TIEMPO_ALERTA}s",
                             (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 3)
@@ -254,7 +262,7 @@ class SesionCamara:
                     cv2.putText(vista, "ALERTA: MATERIAL NO PERMITIDO", (20, 85),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 3)
 
-                vista = rotular(dibujar_detecciones(vista, detecciones))
+                vista = rotular(dibujar_detecciones(vista, detecciones), self.aula)
 
                 correcto, jpeg = cv2.imencode(".jpg", vista, [cv2.IMWRITE_JPEG_QUALITY, 80])
 
@@ -291,6 +299,7 @@ class SesionCamara:
         })
 
         self._anotar(f"ALERTA: {clase} -> captura enviada a IMAGEN")
+        publicar_alerta(clase, self.aula)
         self._eventos.put(nombre)
 
     def _atender_eventos(self):

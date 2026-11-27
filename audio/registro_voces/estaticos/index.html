@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Grabación de voz</title>
+<style>
+  :root {
+    --azul: #2563eb;
+    --verde: #16a34a;
+    --rojo: #dc2626;
+    --fondo: #f8fafc;
+    --texto: #0f172a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--fondo);
+    color: var(--texto);
+    font-size: 18px;
+    line-height: 1.45;
+  }
+  .pantalla {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 28px 20px 56px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 { font-size: 1.5rem; margin: 0; }
+  h2 { font-size: 1.3rem; margin: 0; }
+  p { margin: 0; }
+  button {
+    font-size: 1.1rem;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    width: 100%;
+  }
+  button.primario { background: var(--azul); color: white; }
+  button.secundario { background: #e2e8f0; color: var(--texto); }
+  button.peligro { background: var(--rojo); color: white; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  input[type="text"], input[type="password"], select {
+    font-size: 1.1rem;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    width: 100%;
+  }
+  .barra-nivel { height: 24px; border-radius: 12px; background: #e2e8f0; overflow: hidden; }
+  .barra-nivel-relleno { height: 100%; width: 0%; background: var(--verde); transition: width 0.1s; }
+  .aviso { padding: 12px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 0.95rem; }
+  .aviso.error { background: #fee2e2; color: #991b1b; }
+  .estado-envio { font-size: 0.9rem; color: #64748b; text-align: center; min-height: 1.2em; }
+  .progreso-texto { font-weight: 600; color: var(--azul); }
+  .separador { text-align: center; color: #64748b; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="app">
+
+  <section id="pantalla-pin" class="pantalla">
+    <h1>Grabación de voz</h1>
+    <p>Ingresa el PIN que te compartió el responsable del proyecto.</p>
+    <input type="password" id="campo-pin" inputmode="numeric" placeholder="PIN" />
+    <button class="primario" id="boton-pin">Continuar</button>
+    <p class="aviso error" id="error-pin" hidden></p>
+  </section>
+
+  <section id="pantalla-nombre" class="pantalla" hidden>
+    <h1>¿Quién eres?</h1>
+    <div id="bloque-eleccion">
+      <p>Elige tu nombre de la lista, o escríbelo si no aparece.</p>
+      <select id="lista-nombres"><option value="">-- selecciona --</option></select>
+      <p class="separador">— o —</p>
+      <input type="text" id="campo-nombre" placeholder="Nombre y apellidos" />
+      <button class="primario" id="boton-nombre">Continuar</button>
+    </div>
+    <div id="bloque-repetir" hidden>
+      <p class="aviso">Este nombre ya tiene todas las grabaciones. ¿Eres tú y quieres repetirlas?</p>
+      <button class="primario" id="boton-repetir-si">Sí, quiero repetirlas</button>
+      <button class="secundario" id="boton-repetir-no">No, elegir otro nombre</button>
+    </div>
+  </section>
+
+  <section id="pantalla-consentimiento" class="pantalla" hidden>
+    <h1>Consentimiento</h1>
+    <p id="texto-consentimiento"></p>
+    <label style="display:flex;gap:10px;align-items:flex-start">
+      <input type="checkbox" id="casilla-consentimiento" style="width:24px;height:24px;margin-top:2px" />
+      <span>Acepto lo anterior.</span>
+    </label>
+    <button class="primario" id="boton-consentimiento" disabled>Continuar</button>
+  </section>
+
+  <section id="pantalla-consejos" class="pantalla" hidden>
+    <h1>Antes de empezar</h1>
+    <p>Busca un lugar sin mucho ruido.</p>
+    <p>Usa siempre el mismo celular.</p>
+    <p>No cubras el micrófono con la mano.</p>
+    <p>No uses audífonos con micrófono.</p>
+    <button class="primario" id="boton-consejos">Entendido, continuar</button>
+  </section>
+
+  <section id="pantalla-permiso" class="pantalla" hidden>
+    <h1>Prueba tu micrófono</h1>
+    <p>Vamos a pedir permiso para usar el micrófono y harás una prueba rápida.</p>
+    <button class="primario" id="boton-pedir-permiso">Permitir micrófono</button>
+    <div id="bloque-prueba" hidden>
+      <p>Habla normal y mira la barra:</p>
+      <div class="barra-nivel"><div class="barra-nivel-relleno" id="relleno-nivel"></div></div>
+      <p class="aviso" id="aviso-nivel" hidden></p>
+      <button class="primario" id="boton-continuar-permiso">Continuar</button>
+    </div>
+    <p class="aviso error" id="error-permiso" hidden></p>
+  </section>
+
+  <section id="pantalla-grabacion" class="pantalla" hidden>
+    <p class="progreso-texto" id="texto-avance"></p>
+    <h2 id="titulo-indicacion"></h2>
+    <p id="texto-indicacion"></p>
+    <div class="barra-nivel"><div class="barra-nivel-relleno" id="relleno-nivel-grabacion"></div></div>
+    <p id="estado-grabacion" style="text-align:center;font-weight:600"></p>
+    <button class="primario" id="boton-grabar">Grabar</button>
+    <button class="peligro" id="boton-detener" hidden>Detener</button>
+    <div id="bloque-revision" hidden>
+      <p class="aviso" id="aviso-validacion" hidden></p>
+      <button class="secundario" id="boton-escuchar">Escuchar</button>
+      <button class="secundario" id="boton-repetir-toma">Repetir esta toma</button>
+      <button class="primario" id="boton-aceptar-toma">Aceptar y continuar</button>
+    </div>
+    <p class="estado-envio" id="estado-envio"></p>
+  </section>
+
+  <section id="pantalla-final" class="pantalla" hidden>
+    <h1>¡Gracias!</h1>
+    <p id="texto-final">Enviando tus últimas grabaciones…</p>
+  </section>
+
+</main>
+
+<script type="module">
+import { obtenerGuion } from "/estaticos/guion.js";
+import {
+  pedirPermisoMicrofono, nivelEnVivo, iniciarGrabacion, detenerGrabacion,
+  procesarGrabacion, liberarTodo, obtenerAjustesReales,
+} from "/estaticos/grabador.js";
+import { encolar, obtenerPendientes, alCambiarEstado, iniciarEnvioAutomatico, procesarCola } from "/estaticos/cola.js";
+
+const parametros = new URLSearchParams(location.search);
+const sesion = Number(parametros.get("sesion")) || 1;
+
+const estado = {
+  pin: sessionStorage.getItem("pin") || "",
+  nombreCompleto: "",
+  guion: obtenerGuion(),
+  indiceActual: 0,
+  archivosPresentes: [],
+  tomaActual: null,
+  detenerNivel: null,
+};
+
+let urlEscucha = null;
+let fechaConsentimiento = "";
+
+function mostrarPantalla(id) {
+  document.querySelectorAll(".pantalla").forEach((el) => (el.hidden = el.id !== id));
+}
+
+function obtenerIdDispositivo() {
+  let id = localStorage.getItem("id_dispositivo");
+  if (!id) {
+    id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem("id_dispositivo", id);
+  }
+  return id;
+}
+
+async function llamarApi(ruta, opciones = {}) {
+  const cabeceras = { ...(opciones.headers || {}), "X-Pin": estado.pin };
+  return fetch(ruta, { ...opciones, headers: cabeceras });
+}
+
+// --- Pantalla PIN ---
+document.getElementById("boton-pin").addEventListener("click", async () => {
+  const pin = document.getElementById("campo-pin").value.trim();
+  const errorEl = document.getElementById("error-pin");
+  errorEl.hidden = true;
+  if (!pin) return;
+  estado.pin = pin;
+  try {
+    const respuesta = await llamarApi("/api/estudiantes");
+    if (respuesta.status === 401) {
+      errorEl.textContent = "PIN incorrecto.";
+      errorEl.hidden = false;
+      return;
+    }
+    if (respuesta.status === 429) {
+      errorEl.textContent = "Demasiados intentos. Espera un minuto.";
+      errorEl.hidden = false;
+      return;
+    }
+    if (!respuesta.ok) throw new Error("fallo");
+    const datos = await respuesta.json();
+    sessionStorage.setItem("pin", pin);
+    const lista = document.getElementById("lista-nombres");
+    datos.estudiantes.forEach((nombre) => {
+      const opcion = document.createElement("option");
+      opcion.value = nombre;
+      opcion.textContent = nombre;
+      lista.appendChild(opcion);
+    });
+    mostrarPantalla("pantalla-nombre");
+  } catch (_error) {
+    errorEl.textContent = "No se pudo conectar con el servidor.";
+    errorEl.hidden = false;
+  }
+});
+
+// --- Pantalla nombre ---
+function avanzarHastaFaltante() {
+  while (
+    estado.indiceActual < estado.guion.length &&
+    estado.archivosPresentes.includes(estado.guion[estado.indiceActual].archivo)
+  ) {
+    estado.indiceActual++;
+  }
+}
+
+async function continuarConNombre(nombreCompleto, forzarRepetir = false) {
+  estado.nombreCompleto = nombreCompleto;
+  estado.indiceActual = 0;
+  const url = `/api/progreso?sesion=${sesion}&estudiante=${encodeURIComponent(nombreCompleto)}`;
+  const respuesta = await llamarApi(url);
+  if (!respuesta.ok) return;
+  const datos = await respuesta.json();
+  estado.archivosPresentes = forzarRepetir ? [] : datos.archivos;
+
+  if (datos.completo && !forzarRepetir) {
+    document.getElementById("bloque-eleccion").hidden = true;
+    document.getElementById("bloque-repetir").hidden = false;
+    return;
+  }
+
+  document.getElementById("bloque-eleccion").hidden = false;
+  document.getElementById("bloque-repetir").hidden = true;
+
+  if (datos.consentimiento && !forzarRepetir) {
+    avanzarHastaFaltante();
+    mostrarPantalla("pantalla-grabacion");
+    prepararIndicacionActual();
+    iniciarEnvioAutomatico(estado.pin);
+  } else {
+    document.getElementById("texto-consentimiento").textContent =
+      'Autorizo que mi voz sea grabada y usada únicamente para el proyecto de asistencia por voz del curso de ' +
+      'Percepción Computacional. Los audios se guardan solo en la computadora del responsable del proyecto. ' +
+      'Puedo pedir en cualquier momento que mis grabaciones se eliminen.';
+    document.getElementById("casilla-consentimiento").checked = false;
+    document.getElementById("boton-consentimiento").disabled = true;
+    mostrarPantalla("pantalla-consentimiento");
+  }
+}
+
+document.getElementById("boton-nombre").addEventListener("click", () => {
+  const lista = document.getElementById("lista-nombres").value;
+  const escrito = document.getElementById("campo-nombre").value.trim();
+  const nombre = escrito || lista;
+  if (!nombre) return;
+  continuarConNombre(nombre);
+});
+
+document.getElementById("boton-repetir-si").addEventListener("click", () => {
+  continuarConNombre(estado.nombreCompleto, true);
+});
+document.getElementById("boton-repetir-no").addEventListener("click", () => {
+  document.getElementById("bloque-eleccion").hidden = false;
+  document.getElementById("bloque-repetir").hidden = true;
+});
+
+// --- Consentimiento ---
+document.getElementById("casilla-consentimiento").addEventListener("change", (evento) => {
+  document.getElementById("boton-consentimiento").disabled = !evento.target.checked;
+});
+
+document.getElementById("boton-consentimiento").addEventListener("click", () => {
+  fechaConsentimiento = new Date().toISOString();
+  mostrarPantalla("pantalla-consejos");
+});
+
+document.getElementById("boton-consejos").addEventListener("click", () => {
+  mostrarPantalla("pantalla-permiso");
+});
+
+// --- Permiso y prueba de micrófono ---
+document.getElementById("boton-pedir-permiso").addEventListener("click", async () => {
+  const errorEl = document.getElementById("error-permiso");
+  errorEl.hidden = true;
+  try {
+    await pedirPermisoMicrofono();
+    document.getElementById("bloque-prueba").hidden = false;
+    document.getElementById("boton-pedir-permiso").hidden = true;
+    const relleno = document.getElementById("relleno-nivel");
+    const avisoNivel = document.getElementById("aviso-nivel");
+    estado.detenerNivel = nivelEnVivo((rms) => {
+      const porcentaje = Math.min(100, Math.round(rms * 400));
+      relleno.style.width = `${porcentaje}%`;
+      if (rms < 0.02) {
+        avisoNivel.textContent = "Se escucha muy bajo, acércate un poco o habla más fuerte.";
+        avisoNivel.hidden = false;
+      } else if (rms > 0.9) {
+        avisoNivel.textContent = "El audio se saturó, aléjate un poco o baja la voz.";
+        avisoNivel.hidden = false;
+      } else {
+        avisoNivel.hidden = true;
+      }
+    });
+  } catch (_error) {
+    errorEl.textContent = "No se pudo acceder al micrófono. Revisa los permisos del navegador.";
+    errorEl.hidden = false;
+  }
+});
+
+document.getElementById("boton-continuar-permiso").addEventListener("click", async () => {
+  if (estado.detenerNivel) estado.detenerNivel();
+  const ajustes = obtenerAjustesReales();
+  await llamarApi("/api/consentimiento", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sesion,
+      nombre_completo: estado.nombreCompleto,
+      aceptado: true,
+      fecha_hora: fechaConsentimiento,
+      texto: document.getElementById("texto-consentimiento").textContent,
+      dispositivo: {
+        userAgent: navigator.userAgent,
+        deviceId: obtenerIdDispositivo(),
+        sampleRateOriginal: ajustes.sampleRate || null,
+        echoCancellation: ajustes.echoCancellation ?? null,
+        noiseSuppression: ajustes.noiseSuppression ?? null,
+        autoGainControl: ajustes.autoGainControl ?? null,
+      },
+    }),
+  });
+  avanzarHastaFaltante();
+  mostrarPantalla("pantalla-grabacion");
+  prepararIndicacionActual();
+  iniciarEnvioAutomatico(estado.pin);
+});
+
+// --- Grabación guiada ---
+function prepararIndicacionActual() {
+  if (estado.indiceActual >= estado.guion.length) {
+    mostrarPantallaFinal();
+    return;
+  }
+  const indicacion = estado.guion[estado.indiceActual];
+  document.getElementById("texto-avance").textContent =
+    `Indicación ${estado.indiceActual + 1} de ${estado.guion.length}`;
+  document.getElementById("titulo-indicacion").textContent = indicacion.titulo;
+  document.getElementById("texto-indicacion").textContent = indicacion.instruccion;
+  document.getElementById("estado-grabacion").textContent = "";
+  document.getElementById("relleno-nivel-grabacion").style.width = "0%";
+  document.getElementById("boton-grabar").hidden = false;
+  document.getElementById("boton-detener").hidden = true;
+  document.getElementById("bloque-revision").hidden = true;
+  document.getElementById("aviso-validacion").hidden = true;
+  estado.tomaActual = null;
+}
+
+document.getElementById("boton-grabar").addEventListener("click", () => {
+  iniciarGrabacion();
+  document.getElementById("boton-grabar").hidden = true;
+  document.getElementById("boton-detener").hidden = false;
+  document.getElementById("estado-grabacion").textContent = "Grabando…";
+  document.getElementById("bloque-revision").hidden = true;
+});
+
+document.getElementById("boton-detener").addEventListener("click", async () => {
+  const { muestras, frecuenciaOriginal } = detenerGrabacion();
+  document.getElementById("boton-detener").hidden = true;
+  document.getElementById("estado-grabacion").textContent = "Procesando…";
+  const resultado = await procesarGrabacion(muestras, frecuenciaOriginal);
+  estado.tomaActual = resultado;
+  document.getElementById("estado-grabacion").textContent = "";
+
+  const indicacion = estado.guion[estado.indiceActual];
+  const avisoEl = document.getElementById("aviso-validacion");
+  const fueraDeRango =
+    resultado.duracion < indicacion.duracionMin || resultado.duracion > indicacion.duracionMax;
+
+  if (fueraDeRango) {
+    avisoEl.textContent =
+      `La duración no es válida (debe durar entre ${indicacion.duracionMin} y ` +
+      `${indicacion.duracionMax} segundos). Por favor repite esta toma.`;
+    avisoEl.className = "aviso error";
+    avisoEl.hidden = false;
+    document.getElementById("boton-aceptar-toma").hidden = true;
+  } else {
+    document.getElementById("boton-aceptar-toma").hidden = false;
+    if (resultado.muyBajo) {
+      avisoEl.textContent = "Se escucha muy bajo, acércate un poco o habla más fuerte.";
+      avisoEl.className = "aviso";
+      avisoEl.hidden = false;
+    } else if (resultado.saturado) {
+      avisoEl.textContent = "El audio se saturó, aléjate un poco o baja la voz.";
+      avisoEl.className = "aviso";
+      avisoEl.hidden = false;
+    } else {
+      avisoEl.hidden = true;
+    }
+  }
+  document.getElementById("bloque-revision").hidden = false;
+  document.getElementById("boton-grabar").hidden = true;
+});
+
+document.getElementById("boton-escuchar").addEventListener("click", () => {
+  if (!estado.tomaActual) return;
+  if (urlEscucha) URL.revokeObjectURL(urlEscucha);
+  urlEscucha = URL.createObjectURL(estado.tomaActual.blob);
+  new Audio(urlEscucha).play();
+});
+
+document.getElementById("boton-repetir-toma").addEventListener("click", () => {
+  document.getElementById("bloque-revision").hidden = true;
+  document.getElementById("boton-grabar").hidden = false;
+  document.getElementById("estado-grabacion").textContent = "";
+});
+
+document.getElementById("boton-aceptar-toma").addEventListener("click", async () => {
+  const indicacion = estado.guion[estado.indiceActual];
+  const clave = `${sesion}_${estado.nombreCompleto}_${indicacion.archivo}`;
+  await encolar({
+    clave,
+    sesion,
+    nombreCompleto: estado.nombreCompleto,
+    tipo: indicacion.tipo,
+    indice: indicacion.indice,
+    duracion: estado.tomaActual.duracion,
+    nivelRms: estado.tomaActual.nivelRms,
+    archivo: indicacion.archivo,
+    blob: estado.tomaActual.blob,
+  });
+  procesarCola(estado.pin);
+  if (!estado.archivosPresentes.includes(indicacion.archivo)) {
+    estado.archivosPresentes.push(indicacion.archivo);
+  }
+  estado.indiceActual++;
+  avanzarHastaFaltante();
+  prepararIndicacionActual();
+});
+
+alCambiarEstado(({ estado: estadoEnvio }) => {
+  const el = document.getElementById("estado-envio");
+  if (!el) return;
+  if (estadoEnvio === "enviando") el.textContent = "Enviando…";
+  else if (estadoEnvio === "enviado") el.textContent = "Enviado";
+  else if (estadoEnvio === "reintentando") el.textContent = "Sin señal, reintentando…";
+});
+
+// --- Pantalla final ---
+async function mostrarPantallaFinal() {
+  liberarTodo();
+  mostrarPantalla("pantalla-final");
+  const textoEl = document.getElementById("texto-final");
+
+  async function revisar() {
+    const pendientes = await obtenerPendientes();
+    if (pendientes.length > 0) {
+      textoEl.textContent = `Faltan ${pendientes.length} grabaciones por enviar. No cierres esta página…`;
+      setTimeout(revisar, 3000);
+      return;
+    }
+    const respuesta = await llamarApi(
+      `/api/progreso?sesion=${sesion}&estudiante=${encodeURIComponent(estado.nombreCompleto)}`
+    );
+    const datos = await respuesta.json();
+    if (datos.completo) {
+      textoEl.textContent = "Se enviaron 12 de 12 grabaciones. ¡Gracias!";
+    } else {
+      textoEl.textContent = "Terminando de enviar…";
+      setTimeout(revisar, 3000);
+    }
+  }
+  revisar();
+}
+</script>
+</body>
+</html>

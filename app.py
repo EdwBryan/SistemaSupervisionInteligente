@@ -36,6 +36,9 @@ from modulo_imagen import vigilante
 from modulo_imagen.verificacion import emparejar
 from integracion.camara_video import SesionCamara, TIEMPO_ALERTA, es_no_permitido
 from integracion import prediccion as integracion_prediccion
+from integracion.panel_audio import mostrar_modulo_audio, lista_asistencia
+from integracion.seguimiento import mostrar_seguimiento
+from integracion import privacidad
 from modulo_imagen.visualizacion import (
     dibujar_video,
     superponer_mascara,
@@ -102,7 +105,7 @@ div[data-testid="stMetric"] {
 
 # ============================================================
 # ACCESO POR INTERNET (TUNEL)
-# Con iniciar_publico.bat la pagina tiene un link publico. Las
+# Con INICIAR.bat la pagina tiene un link publico. Las
 # visitas que llegan por ese link necesitan la clave y no pueden
 # manejar la camara; en la laptop anfitriona se entra directo.
 # ============================================================
@@ -113,7 +116,7 @@ RUTA_TUNEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resultado
 def datos_tunel():
     """
     Link publico y clave del modo publico, solo si sigue activo. Si la
-    ventana de iniciar_publico.bat se cerro, el archivo queda con un
+    ventana de INICIAR.bat se cerro, el archivo queda con un
     link muerto (error 1033 de Cloudflare): se descarta.
     """
 
@@ -173,6 +176,11 @@ def pedir_clave():
 
 pedir_clave()
 
+# Terminos y condiciones (Ley 29733): sin aceptar no se usa el sistema
+privacidad.pedir_consentimiento(
+    st.context.ip_address in (None, "127.0.0.1", "::1") and not es_visita_remota()
+)
+
 
 # ============================================================
 # UTILIDADES
@@ -192,7 +200,7 @@ def ip_local():
 
 def mostrar(imagen, titulo=None):
 
-    st.image(a_rgb(imagen), caption=titulo, width="stretch")
+    st.image(privacidad.para_mostrar(imagen), caption=titulo, width="stretch")
 
 
 def pastilla(texto, tipo="info"):
@@ -483,7 +491,7 @@ def mostrar_analisis(resultado, clave):
             "la imagen mejorada (sin recuadros) y estos datos."
         )
 
-        st.image(a_rgb(imagenes["mejorado"]), caption="Imagen mejorada que recibe PREDICCIÓN",
+        st.image(privacidad.para_mostrar(imagenes["mejorado"]), caption="Imagen mejorada que recibe PREDICCIÓN",
                  width=420)
 
         st.json(datos, expanded=False)
@@ -520,13 +528,20 @@ with st.sidebar:
 
     modulo = st.radio(
         "Módulo",
-        ["VIDEO", "IMAGEN", "PREDICCION"],
+        ["AUDIO", "VIDEO", "IMAGEN", "PREDICCION", "PRIVACIDAD"],
         format_func={
+            "AUDIO": ":material/record_voice_over: Asistencia (voz)",
             "VIDEO": ":material/videocam: Video",
             "IMAGEN": ":material/image: Imágenes",
-            "PREDICCION": ":material/psychology: Predicciones"
+            "PREDICCION": ":material/psychology: Predicciones",
+            "PRIVACIDAD": ":material/shield_person: Privacidad y datos"
         }.get,
         label_visibility="collapsed"
+    )
+
+    st.divider()
+    privacidad.control_difuminado(
+        st.context.ip_address in (None, "127.0.0.1", "::1") and not es_visita_remota()
     )
 
     segmentacion = "grabcut"
@@ -543,7 +558,7 @@ with st.sidebar:
 
     tunel = datos_tunel()
 
-    if tunel and not es_visita_remota():
+    if tunel and tunel.get("pagina") and not es_visita_remota():
         st.divider()
         st.markdown("**Acceso por internet**")
         st.code(tunel["pagina"], language=None)
@@ -571,7 +586,13 @@ def obtener_sesion():
     Sesion de camara compartida por todos los que abren la pagina.
     """
 
-    return SesionCamara()
+    sesion = SesionCamara()
+
+    # Con INICIAR.bat la camara de la laptop anfitriona arranca sola
+    if os.environ.get("SSI_AUTOCAMARA") == "1":
+        sesion.iniciar()
+
+    return sesion
 
 
 def es_anfitrion():
@@ -647,12 +668,15 @@ def lista_de_alertas():
 
 
 @st.cache_data(show_spinner=False, max_entries=200)
-def miniatura(ruta, modificado):
+def miniatura(ruta, modificado, difuminar):
 
     imagen = cv2.imread(ruta)
 
     if imagen is None:
         return None
+
+    if difuminar:
+        imagen = privacidad.difuminar_rostros(imagen)
 
     imagen = cv2.resize(imagen, (96, int(96 * imagen.shape[0] / imagen.shape[1])))
 
@@ -752,7 +776,7 @@ def detalle_del_evento():
     c1, c2 = st.columns([1.1, 1])
 
     with c1:
-        st.image(elegida["ruta"], width="stretch")
+        st.image(privacidad.para_mostrar(elegida["ruta"]), width="stretch")
 
     with c2:
         for icono, etiqueta, valor in (
@@ -806,7 +830,7 @@ def lista_de_capturas():
     tabla = pd.DataFrame([
         {
             "#": i + 1,
-            "Captura": miniatura(a["ruta"], a["modificado"]),
+            "Captura": miniatura(a["ruta"], a["modificado"], privacidad.AJUSTES["difuminar"]),
             "Nombre de alerta": a["nombre"],
             "Objeto identificado": a["objeto"],
             "Fecha": a["fecha"],
@@ -847,6 +871,12 @@ def mostrar_modulo_video():
 
     sesion = obtener_sesion()
     st.session_state["camara_activa"] = sesion.activa
+
+    if es_anfitrion():
+        sesion.aula = st.text_input(
+            "Aula (se muestra en el video; vacío = no mostrar)", value=sesion.aula,
+            max_chars=30
+        ).strip()
 
     with t2:
 
@@ -939,6 +969,9 @@ def imagen_con_estudiantes(prediccion, seleccionado):
     if imagen is None:
         return None
 
+    # Se difumina antes de dibujar, para que los recuadros se lean bien
+    imagen = privacidad.difuminar_rostros(imagen)
+
     grosor = max(2, max(imagen.shape[:2]) // 400)
     escala = max(0.5, max(imagen.shape[:2]) / 1600)
 
@@ -995,6 +1028,110 @@ def lista_con_probabilidad(elementos):
             f"<span>• {el['texto']}</span><b style='white-space:nowrap'>{el['prob']}% prob.</b></div>",
             unsafe_allow_html=True
         )
+
+
+VEREDICTOS = {
+    "pendiente": ("Sin revisar", ""),
+    "confirmado": ("Confirmado: sí usaba el objeto", "· ✅ confirmado"),
+    "falsa_alarma": ("Falsa alarma: no lo usaba", "· ❌ falsa alarma"),
+}
+
+
+def nombre_estudiante(e):
+
+    return (e.get("revision") or {}).get("nombre") or e["nombre"]
+
+
+def tarjeta_alumno(e, alerta):
+    """
+    Resumen del alumno analizado: nombre, estado, atencion y veredicto.
+    """
+
+    revision = e.get("revision") or {}
+    veredicto = revision.get("veredicto", "pendiente")
+    color = {"confirmado": "#F87171", "falsa_alarma": "#2DD4BF"}.get(veredicto, "#FACC15")
+    texto = VEREDICTOS.get(veredicto, VEREDICTOS["pendiente"])[0]
+    riesgo = "<span class='pastilla p-alerta'>Riesgo alto</span>" if e.get("esRiesgoAlto") else ""
+    atencion = int(e.get("atencion", 0))
+
+    st.markdown(f"""
+<div style='border:1px solid #1F2A40;border-left:4px solid {color};border-radius:14px;
+            background:#131C2E;padding:1rem 1.2rem;margin-bottom:.8rem'>
+  <div style='display:flex;justify-content:space-between;align-items:center;gap:.5rem'>
+    <div>
+      <div style='color:#94A3B8;font-size:.8rem'>Alumno analizado · ID {e['subId']}</div>
+      <div style='color:#F8FAFC;font-size:1.35rem;font-weight:700'>{nombre_estudiante(e)}</div>
+    </div>
+    {riesgo}
+  </div>
+  <div style='color:#CBD5E1;margin:.45rem 0 .6rem'>{e['estado']} ·
+    {nombre_objeto(alerta.get('objeto', 'desconocido'))}</div>
+  <div style='display:flex;justify-content:space-between;font-size:.8rem;color:#94A3B8'>
+    <span>Atención</span><span style='color:#E2E8F0;font-weight:600'>{atencion}%</span></div>
+  <div style='height:8px;border-radius:6px;background:#1E293B;margin:.25rem 0 .7rem'>
+    <div style='width:{atencion}%;height:100%;border-radius:6px;background:#2DD4BF'></div></div>
+  <span style='color:{color};font-weight:600;font-size:.88rem'>● {texto}</span>
+</div>
+""", unsafe_allow_html=True)
+
+
+def revision_docente(prediccion, estudiante):
+    """
+    Cierra el ciclo VIDEO -> IMAGEN -> PREDICCION con la decision humana:
+    quien es el alumno (lista de AUDIO) y si la alerta era correcta.
+    """
+
+    revision = estudiante.get("revision") or {}
+
+    with st.container(border=True):
+
+        st.markdown("##### :material/fact_check: Revisión del docente")
+
+        if not es_anfitrion():
+            texto = VEREDICTOS.get(revision.get("veredicto", "pendiente"), ("Sin revisar",))[0]
+            st.markdown(f"**{revision.get('nombre') or estudiante['nombre']}** · {texto}")
+            return
+
+        alumnos = lista_asistencia()
+        opciones = [""] + [a[0] for a in alumnos]
+        etiquetas = {"": "Sin identificar"}
+        etiquetas.update({a[0]: a[1] + (" · presente" if a[2] == "presente" else "") for a in alumnos})
+        guardado = revision.get("alumno_id", "")
+
+        with st.form(f"rev_{prediccion['archivo']}_{estudiante['id']}", border=False):
+
+            a, b = st.columns([1.2, 1.4])
+
+            alumno = a.selectbox(
+                "¿Quién es? (lista de Asistencia)",
+                opciones,
+                index=opciones.index(guardado) if guardado in opciones else 0,
+                format_func=lambda i: etiquetas.get(i, i),
+                help="Los presentes en la toma de asistencia aparecen primero."
+            )
+
+            veredicto = b.radio(
+                "¿La alerta es correcta?",
+                list(VEREDICTOS),
+                index=list(VEREDICTOS).index(revision.get("veredicto", "pendiente")),
+                format_func=lambda v: VEREDICTOS[v][0]
+            )
+
+            nota = st.text_input("Nota (opcional)", value=revision.get("nota", ""), max_chars=200)
+
+            if st.form_submit_button("Guardar revisión", icon=":material/save:", type="primary"):
+                integracion_prediccion.guardar_revision(prediccion["archivo"], estudiante["id"], {
+                    "alumno_id": alumno,
+                    "nombre": etiquetas[alumno].replace(" · presente", "") if alumno else "",
+                    "veredicto": veredicto,
+                    "nota": nota.strip(),
+                    "revisado": datetime.now().isoformat(timespec="seconds")
+                })
+                st.toast("Revisión guardada", icon=":material/check:")
+                st.rerun()
+
+        if not alumnos:
+            st.caption("AUDIO no está corriendo: no se puede elegir el alumno de la lista.")
 
 
 def mostrar_modulo_prediccion():
@@ -1054,39 +1191,36 @@ def mostrar_modulo_prediccion():
         n3.button("▶", width="stretch", disabled=indice == total - 1, key="pred_sig",
                   on_click=ir_a_prediccion, args=(indice + 1,))
 
-    with c2, st.container(border=True):
-
-        st.markdown("##### :material/groups: Selección y estado de alumnos en aula")
+    with c2:
 
         if not estudiantes:
-            st.info(prediccion["captura"].get(
-                "mensaje", "No se detectaron estudiantes en la captura."
-            ))
+            with st.container(border=True):
+                st.markdown("##### :material/person_search: Alumno detectado")
+                st.info(prediccion["captura"].get(
+                    "mensaje", "No se detectaron estudiantes en la captura."
+                ))
+            return
 
-        columnas = st.columns(2)
-
-        for posicion, e in enumerate(estudiantes):
-
-            with columnas[posicion % 2], st.container(border=True):
-
-                riesgo = "🔴 " if e.get("esRiesgoAlto") else ""
-
-                st.markdown(
-                    f"**{riesgo}{e['nombre']} (ID: {e['subId']})**  \n"
-                    f"{e['estado']}  \n"
-                    f"**{e['atencion']}% Atención**"
+        # Con varios alumnos en la foto se elige cuál analizar; el elegido
+        # se marca en la imagen y su análisis aparece debajo
+        if len(estudiantes) > 1:
+            with st.container(border=True):
+                st.markdown("##### :material/groups: Alumnos en la foto · elige a quién analizar")
+                elegido = st.segmented_control(
+                    "Alumno", [e["id"] for e in estudiantes],
+                    default=estudiante["id"],
+                    format_func=lambda i: next(
+                        ("🔴 " if e.get("esRiesgoAlto") else "") + nombre_estudiante(e)
+                        for e in estudiantes if e["id"] == i
+                    ),
+                    key=f"sel_{indice}", label_visibility="collapsed"
                 )
+                if elegido and elegido != estudiante["id"]:
+                    st.session_state["pred_estudiante"] = elegido
+                    st.rerun()
 
-                st.button(
-                    "Seleccionado" if estudiante and e["id"] == estudiante["id"] else "Ver análisis",
-                    key=f"est_{indice}_{e['id']}",
-                    width="stretch",
-                    type="primary" if estudiante and e["id"] == estudiante["id"] else "secondary",
-                    on_click=lambda i=e["id"]: st.session_state.update(pred_estudiante=i)
-                )
-
-    if not estudiante:
-        return
+        tarjeta_alumno(estudiante, alerta)
+        revision_docente(prediccion, estudiante)
 
     # --------------------------------------------------------
     # Fila 2: emociones, sucesos y proyeccion del alumno
@@ -1141,9 +1275,12 @@ def mostrar_modulo_prediccion():
         if motor:
             st.caption(
                 f"Motor de reglas de PREDICCIÓN: revisión {motor.get('nivel_revision', '-')} "
-                f"(índice {motor.get('indice_revision', 0):.0f}/100)"
+                f"(índice {motor.get('indice_revision') or 0:.0f}/100)"
                 + (" · requiere revisión humana" if motor.get("requiere_revision_humana") else "")
             )
+
+    revision = estudiante.get("revision") or {}
+    mostrar_seguimiento(revision.get("alumno_id"), revision.get("nombre"), lista)
 
     st.caption(
         ":material/info: Resultados del módulo PREDICCIÓN (AulaPredict). Son estimaciones a "
@@ -1158,6 +1295,34 @@ if modulo == "VIDEO":
 
 if modulo == "PREDICCION":
     mostrar_modulo_prediccion()
+    st.stop()
+
+if modulo == "PRIVACIDAD":
+    privacidad.mostrar_modulo_privacidad(es_anfitrion())
+    st.stop()
+
+def url_nivel_audio():
+    """
+    Direccion del medidor en vivo: la sirve el mismo servidor del video
+    (local, misma red o tunel publico con clave).
+    """
+
+    puerto = obtener_sesion().video.puerto
+
+    if not puerto:
+        return None
+
+    tunel = datos_tunel()
+
+    if es_visita_remota() and tunel:
+        return f"{tunel['video']}/nivel.json?k={tunel['clave']}"
+
+    host = st.context.headers.get("Host", "localhost").split(":")[0]
+    return f"http://{host}:{puerto}/nivel.json"
+
+
+if modulo == "AUDIO":
+    mostrar_modulo_audio(es_anfitrion(), url_nivel_audio())
     st.stop()
 
 
@@ -1261,10 +1426,10 @@ def panel_alertas():
     i1, i2 = st.columns(2)
 
     with i1:
-        st.image(actual["imagenes"]["original"], width="stretch",
+        st.image(privacidad.para_mostrar(actual["imagenes"]["original"]), width="stretch",
                  caption="Captura de VIDEO con sus detecciones")
     with i2:
-        st.image(actual["imagenes"]["procesada"], width="stretch",
+        st.image(privacidad.para_mostrar(actual["imagenes"]["procesada"]), width="stretch",
                  caption="Procesada por IMAGEN · lo que VIDEO detecta en ella")
 
     st.markdown(
@@ -1297,7 +1462,7 @@ def panel_alertas():
                 break
 
             with columna:
-                st.image(lista[j]["imagenes"]["procesada"], width="stretch")
+                st.image(privacidad.para_mostrar(lista[j]["imagenes"]["procesada"]), width="stretch")
                 st.button(
                     ("● " if j == indice else "") + f"{j + 1}",
                     key=f"mini_{j}",
@@ -1487,6 +1652,74 @@ vista = st.segmented_control(
 
 
 # ============================================================
+# BORRAR CAPTURAS NO DESEADAS
+# Al borrar la foto de la alerta, IMAGEN y PREDICCION descartan solos
+# sus resultados de esa captura (ya no existe la alerta de origen).
+# ============================================================
+
+def borrar_alertas(archivos):
+
+    borrados = 0
+
+    for nombre in archivos:
+        try:
+            os.remove(os.path.join(CARPETA_ALERTAS_VIDEO, nombre))
+            borrados += 1
+        except OSError:
+            pass
+
+    sesion = obtener_sesion()
+    restantes = [a for a in sesion.alertas if a["archivo"] not in set(archivos)]
+    sesion.alertas.clear()
+    sesion.alertas.extend(restantes)
+
+    cargar_alerta.clear()
+    st.session_state.pop("archivo_actual", None)
+    st.session_state.pop("alerta_actual", None)
+
+    return borrados
+
+
+@st.dialog("Borrar capturas")
+def confirmar_borrado(archivos):
+
+    st.write(f"Se borrarán **{len(archivos)}** captura(s) con su análisis de IMAGEN y PREDICCIÓN. "
+             "No se puede deshacer.")
+    a, b = st.columns(2)
+
+    if a.button("Sí, borrar", type="primary", icon=":material/delete:", width="stretch"):
+        st.session_state["aviso_borrado"] = borrar_alertas(archivos)
+        st.rerun()
+
+    if b.button("Cancelar", width="stretch"):
+        st.rerun()
+
+
+def gestionar_borrado(archivo_actual):
+
+    if st.session_state.get("aviso_borrado"):
+        st.toast(f"{st.session_state.pop('aviso_borrado')} captura(s) borrada(s)", icon=":material/delete:")
+
+    todas = vigilante.alertas_en_carpeta()
+
+    if not todas:
+        return
+
+    c1, c2 = st.columns([1, 2.4], vertical_alignment="top")
+
+    if archivo_actual and c1.button("Borrar esta captura", icon=":material/delete:", width="stretch"):
+        confirmar_borrado([archivo_actual])
+
+    with c2.expander(f"Borrar varias capturas ({len(todas)})", icon=":material/delete_sweep:"):
+        elegidas = st.multiselect("Capturas a borrar", list(reversed(todas)), placeholder="Elige una o más")
+        d1, d2 = st.columns(2)
+        if d1.button("Borrar elegidas", disabled=not elegidas, width="stretch"):
+            confirmar_borrado(elegidas)
+        if d2.button("Borrar todas", width="stretch"):
+            confirmar_borrado(todas)
+
+
+# ============================================================
 # CONTENIDO: ALERTAS DE VIDEO
 # ============================================================
 
@@ -1530,6 +1763,9 @@ else:
 
     archivo = st.session_state.get("archivo_actual")
     ruta = os.path.join(CARPETA_ALERTAS_VIDEO, archivo) if archivo else None
+
+    if es_anfitrion():
+        gestionar_borrado(archivo if ruta and os.path.exists(ruta) else None)
 
     if ruta and os.path.exists(ruta):
 

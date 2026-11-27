@@ -1,0 +1,4 @@
+escenario/
+escenario_*/
+__pycache__/
+*.pyc
