@@ -558,11 +558,14 @@ with st.sidebar:
 
     tunel = datos_tunel()
 
-    if tunel and tunel.get("pagina") and not es_visita_remota():
+    if not es_visita_remota():
         st.divider()
         st.markdown("**Acceso por internet**")
-        st.code(tunel["pagina"], language=None)
-        st.markdown(f"Clave para las visitas: **{tunel['clave']}**")
+        if tunel and tunel.get("pagina"):
+            st.code(tunel["pagina"], language=None)
+            st.markdown(f"Clave para las visitas: **{tunel['clave']}**")
+        else:
+            st.caption("Sin link público. Para crearlo, inicia la página con INICIAR.bat.")
 
     if not es_visita_remota():
         st.divider()
