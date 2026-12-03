@@ -15,7 +15,7 @@ y alarma (5 s)        segmentación, características,     causas, consecuencias
 
 | Carpeta | Grupo | Contenido |
 |---|---|---|
-| `audio/` | AUDIO | Asistencia por voz: servidor, micrófono del celular, modelo de voz y registro de voces |
+| `audio/` | AUDIO | Asistencia por voz: servidor, micrófono del celular, modelo de voz y registro de voces. `audio/voz_examen/`: micrófono de la laptop cruzado con la cámara en la sección Video ([detalle](audio/voz_examen/README.md)) |
 | `video/` | VIDEO | Su sistema original: `principal.py`, `modulos/`, modelos y sonido de alarma |
 | `imagen/` | IMAGEN | `modulo_imagen/` (procesamiento), calibración y vigilante de alertas |
 | `prediccion/` | PREDICCIÓN | Su `backend/` (motor de reglas y modelos entrenados) y el modelo de pose |
@@ -24,6 +24,7 @@ y alarma (5 s)        segmentación, características,     causas, consecuencias
 | `app.py` | Integración | Página web (Streamlit) con las secciones Asistencia, Video, Imágenes, Predicciones y Privacidad y datos |
 | `PRIVACIDAD.md` | Integración | Términos y condiciones, leyes y normas ISO que se muestran en la página |
 | `INICIAR.bat` | Integración | Único arranque: instala, abre la página, AUDIO y el link público |
+| `INICIAR.sh` | Integración | Lo mismo en Linux/macOS (`./INICIAR.sh --local`: sin link público) |
 
 Cada grupo trabaja **solo en su carpeta**. El código de VIDEO se mantiene sin modificar; la integración se adapta a él desde `integracion/`.
 
@@ -43,6 +44,7 @@ Repositorios de origen:
 | `video` | Cambios del grupo VIDEO en prueba |
 | `imagen` | Cambios del grupo IMAGEN en prueba |
 | `prediccion` | Cambios del grupo PREDICCIÓN en prueba |
+| `audio-voz` | Voz en el examen (grupo AUDIO): micrófono de la laptop cruzado con la cámara, en prueba |
 
 Forma de trabajo:
 
@@ -55,19 +57,65 @@ Forma de trabajo:
 1. Instalar **Python 3.12** marcando "Add Python to PATH".
 2. Descargar el proyecto (`git clone` o **Code → Download ZIP**), descomprimirlo y dar doble clic en **`INICIAR.bat`** (es el único arranque).
    La primera vez instala todo (VIDEO, IMAGEN, PREDICCIÓN y AUDIO): necesita internet y tarda varios minutos.
+   En Linux o macOS: `./INICIAR.sh` (el link público necesita `cloudflared` instalado).
 3. Se abre la página en `http://localhost:8501`. En la ventana negra salen el **link público**, la **clave/PIN** y los links del micrófono del celular.
 
 ### Flujo de la presentación
 
 0. **Términos y condiciones**: al abrir la página se leen y se aceptan (en la laptop hay una casilla más: confirmar que los alumnos fueron informados). Sin aceptar no se puede entrar.
 1. **Asistencia (voz)**: escanear el QR con los celulares (datos móviles o cualquier wifi), poner el PIN y un nombre distinto en cada uno. Pulsar **Iniciar asistencia 1**, pasar lista y **Guardar asistencia 1**; luego sale la 2, la 3… y se van sumando. Al reconocer a alguien suena "Confirmado… asistencia registrada". El botón ↻ descarta la toma actual.
-2. **Video**: pulsar **Iniciar cámara**. Si un objeto no permitido se ve 5 s, salta la alarma.
+2. **Video**: pulsar **Iniciar cámara**. Si un objeto no permitido se ve 5 s, salta la alarma. Con la cámara se abre el micrófono de la laptop: el cuadro **Voz en el examen** toma asistencia por voz, transcribe y cruza la voz con la imagen (hablar con el celular a la vista, voz fuera de cámara, voz ajena o suplantación), y esas alertas siguen el mismo camino hacia IMAGEN y PREDICCIÓN.
 3. **Imágenes**: la captura se procesa sola. Se pueden borrar las que no sirvan.
 4. **Predicciones**: análisis del alumno. En *Revisión del docente* se elige quién es (lista de Asistencia) y si la alerta era correcta. Abajo, *Seguimiento del alumno* muestra su progreso (😊 aprueba / 😢 jala).
 5. **Privacidad y datos**: muestra las leyes y normas que se aplican y cuántos datos hay guardados. Responde a la pregunta de cómo se regula el uso de las imágenes.
 
 - Cada inicio da un link y una clave **nuevos**. Al cerrar la ventana negra, todo se apaga (el link viejo da error 1033).
 - Mientras haya celulares conectados, el micrófono de la laptop se pausa solo.
+
+## Voz en el examen (rama `audio-voz`): cómo probarlo
+
+Agrega a la sección **Video** el micrófono de la laptop: asistencia por voz, transcripción,
+participación y alertas que cruzan la voz con la cámara. No hay pestaña nueva. Detalle completo
+en [`audio/voz_examen/README.md`](audio/voz_examen/README.md).
+
+**Correrlo**
+
+1. Bajar la rama: `git fetch` y `git switch audio-voz`, o descargar el ZIP de la rama.
+2. Si ya tenían el entorno (`.venv`), instalar lo nuevo una vez:
+   - Windows: `.venv\Scripts\python -m pip install -r requisitos.txt`
+   - Linux/macOS: `.venv/bin/python -m pip install -r requisitos.txt`
+
+   Si no lo tenían, `INICIAR.bat` (o `./INICIAR.sh`) lo instala todo.
+3. Abrir con **`INICIAR.bat`** (Windows) o **`./INICIAR.sh --local`** (Linux/macOS).
+   La primera vez, al abrir la página, se descargan los modelos de voz (ECAPA y Whisper,
+   ~600 MB, necesita internet). El detector de caras ya viene en el repositorio.
+
+**Probarlo** (en la sección Video)
+
+1. Pulsar **Iniciar cámara**. Debajo de la cámara aparece la barra «Voz durante el examen».
+   Si dice «mic sin señal», el sistema está usando otro micrófono: cerrar, elegir el bueno con
+   `AUDIO_MIC` (lista: `python -m sounddevice`) y volver a abrir. Por ejemplo, en Windows:
+   `set AUDIO_MIC=Micrófono` y luego `INICIAR.bat` en la misma ventana.
+2. Frente a la cámara, decir **nombre y apellido + «presente»**. En unos 3 s aparece en
+   «Asistencia por voz» del cuadro **Voz en el examen**, con la foto de quien movía la boca.
+3. Hablar un rato con el **celular a la vista**: sale la alerta «Voz con teléfono».
+   Hablar desde **fuera de la cámara**: «Voz fuera de cámara». Las alertas siguen solas hacia
+   IMAGEN y PREDICCIÓN, como las de VIDEO.
+4. Al **detener la cámara** se cierran los CSV en `resultados/voz_examen/<fecha_hora>/`
+   (transcripción, voces, asistencia, participación y alertas). También se bajan con los
+   botones del cuadro.
+
+`AUDIO_APAGADO=1` deja el video exactamente como antes, sin micrófono.
+
+**Qué cambia fuera de `audio/voz_examen/`**: `integracion/camara_video.py` (abre el micrófono
+con la cámara y manda sus alertas por el mismo camino), `integracion/panel_voz.py` (el cuadro,
+nuevo), `app.py` (dos llamadas al cuadro y los nombres de las alertas de voz) y `requisitos.txt`.
+Además:
+
+- `INICIAR.sh`: arranque para Linux/macOS. `integracion/publicar.py` ahora busca `cloudflared`
+  también en el sistema y, si no está, abre la página sin link público.
+- `integracion/panel_audio.py`: el medidor usa `st.iframe`, porque con Streamlit nuevo
+  `components.html` llenaba la consola de avisos cada segundo.
 
 ## Datos y privacidad
 
