@@ -36,6 +36,12 @@ from modulos.deteccion import dibujar_detecciones
 from modulos.registro import guardar_alerta
 from principal import es_no_permitido, normalizar
 
+# AUDIO (voz en el examen): microfono de esta laptop cruzado con la camara.
+# Sus resultados van a resultados/voz_examen/ (audio/voz_examen/README.md)
+os.environ.setdefault("AUDIO_RESULTADOS", os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resultados", "voz_examen"))
+from audio.voz_examen import SupervisorAudio, precargar as precargar_voz  # noqa: E402
+
 try:
     # Version nueva de VIDEO: tolerancia a perdidas momentaneas del telefono
     from principal import TOLERANCIA_TELEFONO, es_telefono
@@ -111,6 +117,7 @@ class SesionCamara:
 
         self.alertas = deque(maxlen=50)      # alertas de esta sesion
         self.registro = deque(maxlen=30)     # mensajes para la pagina
+        self.audio = None                    # voz en el examen (se abre con la camara)
 
         self._hilo = None
         self._detener = threading.Event()
@@ -161,6 +168,9 @@ class SesionCamara:
         self.modelo_listo.set()
         self._anotar("Modelo de VIDEO cargado")
 
+        # Modelos de voz (huella y transcripcion), para que esten listos con la camara
+        precargar_voz()
+
     def _anotar(self, mensaje):
 
         self.registro.appendleft(f"{datetime.now():%H:%M:%S}  {mensaje}")
@@ -187,6 +197,12 @@ class SesionCamara:
         self.inicio_sesion = time.time()
         self._anotar("Camara iniciada")
 
+        # El microfono se abre junto con la camara; sus alertas se guardan
+        # igual que las de VIDEO (guardar_alerta) y siguen hacia IMAGEN
+        self.audio = SupervisorAudio(guardar_alerta=guardar_alerta)
+        self._anotar("Microfono iniciado (voz en el examen)" if self.audio.activo
+                     else self.audio.estado_texto)
+
         inicio_deteccion = {}
         alerta_generada = {}
         ultima_vez_visto = {}
@@ -206,6 +222,11 @@ class SesionCamara:
                 detecciones = detectar_objetos_camara(frame)
                 ahora = time.time()
                 objetos_actuales = set()
+
+                # Voz + imagen: hablar con el celular a la vista, voz fuera de
+                # camara, voz ajena, suplantacion, conversacion
+                for tipo, _detalle, ruta in self.audio.actualizar(frame, detecciones):
+                    self._disparar_alerta(ruta, tipo)
 
                 for deteccion in detecciones:
 
@@ -262,6 +283,8 @@ class SesionCamara:
                     cv2.putText(vista, "ALERTA: MATERIAL NO PERMITIDO", (20, 85),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 3)
 
+                # Recuadro en la cara que habla (el nombre, solo sin difuminar)
+                vista = self.audio.dibujar_caras(vista, con_nombre=not AJUSTES["difuminar"])
                 vista = rotular(dibujar_detecciones(vista, detecciones), self.aula)
 
                 correcto, jpeg = cv2.imencode(".jpg", vista, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -275,6 +298,10 @@ class SesionCamara:
         finally:
 
             camara.release()
+
+            # El microfono se cierra aparte: termina la ultima voz y escribe los CSV
+            if self.audio is not None:
+                threading.Thread(target=self.audio.cerrar, daemon=True).start()
 
             # Solo si sigue siendo la sesion vigente (no una nueva)
             if self._hilo is threading.current_thread():

@@ -9,3 +9,5 @@ lap
 # Modelos entrenados de PREDICCION (.pkl)
 scikit-learn==1.9.1
 websockets
+# Voz en el examen (AUDIO): microfono de la laptop cruzado con la camara
+-r audio/voz_examen/requisitos.txt

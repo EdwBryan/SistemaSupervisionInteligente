@@ -37,6 +37,9 @@ from modulo_imagen.verificacion import emparejar
 from integracion.camara_video import SesionCamara, TIEMPO_ALERTA, es_no_permitido
 from integracion import prediccion as integracion_prediccion
 from integracion.panel_audio import mostrar_modulo_audio, lista_asistencia
+from integracion.panel_voz import (
+    voz_bajo_camara, panel_voz_examen, NOMBRES_OBJETO_VOZ, NOMBRES_ALERTA_VOZ, ICONO_VOZ
+)
 from integracion.seguimiento import mostrar_seguimiento
 from integracion import privacidad
 from modulo_imagen.visualizacion import (
@@ -615,7 +618,8 @@ NOMBRES_OBJETO = {
     "audifonos": "Audífonos",
     "reloj": "Reloj",
     "persona": "Persona",
-    "desconocido": "Desconocido"
+    "desconocido": "Desconocido",
+    **NOMBRES_OBJETO_VOZ          # alertas de voz (audio/voz_examen)
 }
 
 ICONOS_OBJETO = {
@@ -661,7 +665,7 @@ def lista_de_alertas():
             "ruta": ruta,
             "modificado": os.path.getmtime(ruta),
             "objeto": objeto,
-            "nombre": f"Uso de {objeto.lower()} detectado",
+            "nombre": NOMBRES_ALERTA_VOZ.get(datos["objeto"], f"Uso de {objeto.lower()} detectado"),
             "fecha": fecha,
             "hora": hora,
             "extension": os.path.splitext(archivo)[1].lstrip(".").upper()
@@ -784,7 +788,8 @@ def detalle_del_evento():
     with c2:
         for icono, etiqueta, valor in (
             (":material/alarm:", "Nombre de alerta", elegida["nombre"]),
-            (ICONOS_OBJETO.get(elegida["objeto"], ":material/help:"), "Objeto identificado", elegida["objeto"]),
+            (ICONOS_OBJETO.get(elegida["objeto"], ICONO_VOZ if elegida["objeto"] in NOMBRES_OBJETO_VOZ.values()
+                               else ":material/help:"), "Objeto identificado", elegida["objeto"]),
             (":material/calendar_month:", "Fecha", elegida["fecha"]),
             (":material/schedule:", "Hora", elegida["hora"]),
             (":material/image:", "Extensión", elegida["extension"])
@@ -926,6 +931,7 @@ def mostrar_modulo_video():
             st.error("No se pudo iniciar la transmisión de video (puerto ocupado).")
 
         contador_alarma()
+        voz_bajo_camara(sesion, es_anfitrion())
 
     with c2, st.container(border=True):
         st.markdown("##### :material/format_list_bulleted: Detecciones actuales")
@@ -934,6 +940,9 @@ def mostrar_modulo_video():
     with c3, st.container(border=True):
         st.markdown("##### :material/visibility: Detalle del evento")
         detalle_del_evento()
+
+    with st.container(border=True):
+        panel_voz_examen(sesion, es_anfitrion())
 
     with st.container(border=True):
         lista_de_capturas()

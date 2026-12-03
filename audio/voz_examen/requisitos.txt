@@ -1,0 +1,9 @@
+# Módulo de audio (además de ../requisitos.txt):
+#   pip install -r requisitos.txt -r audio/requisitos.txt
+sounddevice      # micrófono del dispositivo
+soundfile        # leer WAV (modo AUDIO_ARCHIVO)
+silero-vad       # detectar cuándo hay voz
+speechbrain      # huella de voz ECAPA (quién habla)
+torchaudio       # lo pide speechbrain
+faster-whisper   # transcripción
+rapidfuzz        # reconocer nombres de la lista aunque Whisper los escriba mal

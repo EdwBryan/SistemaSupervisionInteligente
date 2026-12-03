@@ -1,0 +1,7 @@
+# Se generan o descargan solos; las huellas y las fotos son datos personales: no se suben
+resultados/
+datos/
+modelos/*
+# El detector de caras es pequeño (3.7 MB, licencia Apache 2.0): va incluido para funcionar sin internet
+!modelos/face_landmarker.task
+__pycache__/
