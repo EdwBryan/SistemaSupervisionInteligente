@@ -15,13 +15,20 @@ import sys
 import json
 import time
 import secrets
+import shutil
 import socket
 import threading
 import subprocess
 import webbrowser
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CLOUDFLARED = os.path.join(RAIZ, "herramientas", "cloudflared.exe")
+# Windows: herramientas/cloudflared.exe (lo descarga INICIAR.bat).
+# Linux/macOS: el cloudflared instalado en el sistema (INICIAR.sh).
+CLOUDFLARED = (os.path.join(RAIZ, "herramientas", "cloudflared.exe") if os.name == "nt"
+               else shutil.which("cloudflared") or os.path.join(RAIZ, "herramientas", "cloudflared"))
+
+# --local: sin links publicos (solo esta laptop y la misma wifi)
+SOLO_LOCAL = "--local" in sys.argv
 RUTA_TUNEL = os.path.join(RAIZ, "resultados", "tunel.json")
 
 PUERTO_PAGINA = 8501
@@ -206,9 +213,10 @@ def abrir_tunel(puerto, nombre, links, https=False):
 
 def main():
 
-    if not os.path.exists(CLOUDFLARED):
-        print("No se encontro herramientas/cloudflared.exe")
-        sys.exit(1)
+    tunel = not SOLO_LOCAL and os.path.exists(CLOUDFLARED)
+
+    if not tunel and not SOLO_LOCAL:
+        print("No se encontro cloudflared: la pagina funciona sin link publico.")
 
     atar_procesos_hijos()
 
@@ -226,21 +234,22 @@ def main():
     if proceso_audio:
         procesos.append(proceso_audio)
 
-    procesos += [
-        abrir_tunel(PUERTO_PAGINA, "pagina", links),
-        abrir_tunel(PUERTO_VIDEO, "video", links)
-    ]
-    if proceso_audio:
-        procesos.append(abrir_tunel(PUERTO_AUDIO, "audio", links, https=True))
+    if tunel:
+        procesos += [
+            abrir_tunel(PUERTO_PAGINA, "pagina", links),
+            abrir_tunel(PUERTO_VIDEO, "video", links)
+        ]
+        if proceso_audio:
+            procesos.append(abrir_tunel(PUERTO_AUDIO, "audio", links, https=True))
 
-    esperados = 3 if proceso_audio else 2
+        esperados = 3 if proceso_audio else 2
 
-    print("Creando los links publicos...")
+        print("Creando los links publicos...")
 
-    inicio = time.time()
+        inicio = time.time()
 
-    while len(links) < esperados and time.time() - inicio < 60:
-        time.sleep(0.5)
+        while len(links) < esperados and time.time() - inicio < 60:
+            time.sleep(0.5)
 
     publico = "pagina" in links and "video" in links
 
@@ -251,7 +260,7 @@ def main():
     print("=" * 66)
     if publico:
         print(f"  Pagina (cualquier red):     {links['pagina']}")
-    else:
+    elif tunel:
         print("  AVISO: Cloudflare no creo los links publicos (internet o limite temporal).")
         print("  Todo funciona igual en esta laptop y en la misma wifi:")
     print(f"  Pagina (esta laptop):       http://localhost:{PUERTO_PAGINA}")
@@ -280,6 +289,8 @@ def main():
                 "SSI_BUS_AUDIO": f"wss://127.0.0.1:{PUERTO_AUDIO}/bus?pin={clave}"
             }
         )
+    except KeyboardInterrupt:
+        print("\nCerrando...")  # Ctrl+C en Linux/macOS
     finally:
         for p in procesos:
             p.terminate()

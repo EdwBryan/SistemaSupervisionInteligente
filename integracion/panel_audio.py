@@ -237,7 +237,11 @@ def _microfonos_en_vivo(url_nivel):
         st.caption("Medidor no disponible (servidor de video apagado).")
         return
 
-    components.html(MEDIDOR_HTML.replace("__URL__", url_nivel), height=330, scrolling=True)
+    html = MEDIDOR_HTML.replace("__URL__", url_nivel)
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=330)  # Streamlit nuevo: components.html llena el log de avisos
+    else:
+        components.html(html, height=330, scrolling=True)
     st.caption("Para que reconozca bien: hablar a 30–50 cm; al decir “presente” la barra debe llegar al verde/amarillo.")
 
 
