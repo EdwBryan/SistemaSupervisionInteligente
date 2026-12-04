@@ -112,6 +112,7 @@ del registro.
 AUDIO_DATOS=<data de aula-voz> python -m audio.voz_examen.pruebas.identidad <data>/registro
 python -m audio.voz_examen.pruebas.armar_audio <data>/registro prueba.wav
 AUDIO_ARCHIVO=prueba.wav python -m audio.voz_examen.pruebas.simular prueba.json panel.png
+python -m audio.voz_examen.pruebas.boca      # boca a 4, 6, 10 y 25 cuadros/s, sin cámara
 ```
 
 Medido en Linux, solo con CPU (Intel, 12 hilos):
@@ -123,6 +124,9 @@ Medido en Linux, solo con CPU (Intel, 12 hilos):
   Cada turno tarda 3.1–3.8 s en procesarse (incluye esperar 0.4 s de silencio y Whisper
   `small`, ~1.5 s).
 - **`principal.py`:** 6.8 cuadros/s sin audio y 5.8 con audio.
+- **Boca (simulada):** con la cámara a 6 cuadros/s, quien habla cuenta como «habla» en el 56–78 %
+  de los cuadros y quien está callado en el 0 %. Antes, a menos de 10 cuadros/s casi nunca se
+  juntaban las muestras y la cara que hablaba no recibía su nombre.
 
 Whisper intenta usar la tarjeta NVIDIA. Si faltan las librerías de CUDA (cuBLAS/cuDNN), sigue
 solo en la CPU.
@@ -130,7 +134,9 @@ solo en la CPU.
 ## Lo que falta medir
 
 - **Boca:** el umbral se adapta a cada cara. Mientras no hay voz, aprende cuánto se mueve esa
-  boca sola, y «habla» es moverse 2.5 veces más, con un mínimo de 0.02. **Todavía no se probó
+  boca sola, y «habla» es moverse 2.5 veces más, con un mínimo de 0.02. Si la cámara va lenta,
+  usa las últimas 4 muestras (hasta 1.6 s atrás). Si otra persona se sienta en el mismo lugar
+  (cara de otro tamaño), empieza sin el nombre de la anterior. **Todavía no se probó
   con una persona real frente a la cámara.** Se revisa con
   `python -m audio.voz_examen.calibrar_boca`: la cara se pone verde cuando cuenta como «habla».
 - **Micrófono real de la laptop en el aula**, a la distancia de un alumno.

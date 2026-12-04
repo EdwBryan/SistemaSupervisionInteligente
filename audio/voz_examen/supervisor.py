@@ -70,6 +70,7 @@ class SupervisorAudio:
         self._solape = {}
         self._t_prev = None
         self._cuadro = 0
+        self._t_boca = 0.0
         self._conv_desde = 0.0              # la voz de antes (asistencia, alerta dada) no cuenta
         self._conv_turnos = deque()         # (t0, t1) de turnos que cuentan como conversación
         self._ultimo_turno = 0.0            # fin del último turno ya procesado
@@ -146,7 +147,8 @@ class SupervisorAudio:
         self._cuadro += 1
         self._frame = frame.copy()
         voz = self.captura.hablando
-        if self.bocas is not None and self._cuadro % C.BOCA_CADA_N_CUADROS == 0:
+        if self.bocas is not None and t - self._t_boca >= 1 / C.BOCA_MAX_HZ:
+            self._t_boca = t
             try:
                 self.bocas.actualizar(frame, voz)
             except Exception as e:

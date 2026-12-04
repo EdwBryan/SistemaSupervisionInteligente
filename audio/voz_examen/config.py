@@ -90,7 +90,17 @@ REPETIR_ALERTA_S = 20           # elección propia: la misma alerta no se repite
 BOCA_VENTANA_S = 0.8
 BOCA_MIN = float(os.environ.get("AUDIO_BOCA", 0.02))
 BOCA_FACTOR = 2.5
-BOCA_CADA_N_CUADROS = 2
+# Con la cámara lenta (YOLO en CPU da ~6 cuadros/s) hacen falta más segundos para juntar las
+# muestras: se usan al menos BOCA_MUESTRAS, buscándolas hasta BOCA_VENTANA_MAX_S atrás.
+BOCA_MUESTRAS = 4
+BOCA_VENTANA_MAX_S = 1.6
+# Las bocas se analizan a lo más BOCA_MAX_HZ veces por segundo (con la cámara lenta, en cada cuadro).
+BOCA_MAX_HZ = 12
+# Una cara sigue «visible» este tiempo sin verse (a 6 cuadros/s pasan ~0.17 s entre cuadros).
+BOCA_VISIBLE_S = 0.6
+# Si el tamaño de la cara cambia más que esto de un cuadro al otro, es otra persona (se
+# cambiaron de lugar): se empieza una cara nueva, sin el nombre de la anterior.
+BOCA_CAMBIO_TAMANO = 0.35
 
 # Objetos del sistema de video que, junto con voz, son más sospechosos.
 OBJETOS_COMUNICACION = {"telefono": "voz_con_telefono", "audifonos": "voz_con_audifonos"}

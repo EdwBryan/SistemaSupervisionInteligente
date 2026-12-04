@@ -17,7 +17,8 @@ from collections import deque
 
 import numpy as np
 
-from .config import BOCA_FACTOR, BOCA_MIN, BOCA_VENTANA_S, MODELO_CARA, URL_MODELO_CARA
+from .config import (BOCA_CAMBIO_TAMANO, BOCA_FACTOR, BOCA_MIN, BOCA_MUESTRAS, BOCA_VENTANA_MAX_S,
+                     BOCA_VENTANA_S, BOCA_VISIBLE_S, MODELO_CARA, URL_MODELO_CARA)
 
 
 class Cara:
@@ -33,9 +34,15 @@ class Cara:
         self.nombre = None          # quién es, cuando su voz coincide con su boca
 
     def actividad(self) -> float:
-        if len(self.aperturas) < 4:
+        """Variación de la apertura en la última BOCA_VENTANA_S; si la cámara va lenta y ahí no
+        hay BOCA_MUESTRAS, las últimas BOCA_MUESTRAS (hasta BOCA_VENTANA_MAX_S atrás)."""
+        if len(self.aperturas) < BOCA_MUESTRAS:
             return 0.0
-        return float(np.std([a for _, a in self.aperturas]))
+        ultima = self.aperturas[-1][0]
+        recientes = [a for t, a in self.aperturas if t >= ultima - BOCA_VENTANA_S]
+        if len(recientes) < BOCA_MUESTRAS:
+            recientes = [a for _, a in list(self.aperturas)[-BOCA_MUESTRAS:]]
+        return float(np.std(recientes))
 
     def umbral(self) -> float:
         return max(BOCA_MIN, BOCA_FACTOR * (self.base or 0.0))
@@ -46,7 +53,7 @@ class Cara:
 
     def aprender(self, voz: bool):
         """Sin voz, lo que se mueve la boca es «quieta» para esta cara."""
-        if voz or len(self.aperturas) < 4:
+        if voz or len(self.aperturas) < BOCA_MUESTRAS:
             return
         a = self.actividad()
         self.base = a if self.base is None else 0.95 * self.base + 0.05 * a
@@ -80,7 +87,10 @@ class Bocas:
             ojos = np.hypot(xs[33] - xs[263], ys[33] - ys[263]) + 1e-6
             apertura = np.hypot(xs[13] - xs[14], ys[13] - ys[14]) / ojos
             vistas.append((caja, apertura))
-        # Seguir cada cara por cercanía con la del cuadro anterior.
+        self._seguir(vistas, t, voz)
+
+    def _seguir(self, vistas, t, voz):
+        """Sigue cada cara por cercanía (y tamaño parecido) con la del cuadro anterior."""
         libres = list(self.caras)
         nuevas = []
         for caja, apertura in vistas:
@@ -89,15 +99,19 @@ class Bocas:
             def distancia(c):
                 return np.hypot(cx - (c.caja[0] + c.caja[2]) / 2, cy - (c.caja[1] + c.caja[3]) / 2)
 
+            def mismo_tamano(c):
+                antes, ahora = c.caja[2] - c.caja[0], caja[2] - caja[0]
+                return abs(ahora - antes) <= BOCA_CAMBIO_TAMANO * max(antes, 1)
+
             mejor = min(libres, key=distancia, default=None)
-            if mejor is not None and distancia(mejor) < (caja[2] - caja[0]):
+            if mejor is not None and distancia(mejor) < (caja[2] - caja[0]) and mismo_tamano(mejor):
                 libres.remove(mejor)
                 cara = mejor
             else:
                 cara = Cara(caja)
             cara.caja, cara.visto = caja, t
             cara.aperturas.append((t, apertura))
-            while cara.aperturas and cara.aperturas[0][0] < t - BOCA_VENTANA_S:
+            while cara.aperturas and cara.aperturas[0][0] < t - BOCA_VENTANA_MAX_S:
                 cara.aperturas.popleft()
             cara.aprender(voz)
             nuevas.append(cara)
@@ -106,4 +120,4 @@ class Bocas:
 
     def visibles(self) -> list[Cara]:
         t = time.time()
-        return [c for c in self.caras if t - c.visto < 0.3]
+        return [c for c in self.caras if t - c.visto < BOCA_VISIBLE_S]
