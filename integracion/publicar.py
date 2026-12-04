@@ -165,6 +165,14 @@ def iniciar_audio(pin):
         print("  (Sin carpeta audio/: la seccion Asistencia queda desactivada)")
         return None
 
+    # El modelo se entrena con las voces del salon (datos personales): no viene
+    # en el repositorio. Sin el, el servidor de AUDIO no puede arrancar.
+    if not os.path.exists(os.path.join(CARPETA_AUDIO, "modelo_asistencia", "salidas", "modelo.joblib")):
+        print("  Asistencia (celulares) desactivada: falta audio/modelo_asistencia/salidas/modelo.joblib.")
+        print("  Se crea con las voces de tu salon: README, seccion 'Que no viene en el repositorio y como crearlo'.")
+        print("  La voz en la seccion Video funciona igual.")
+        return None
+
     _renovar_certificado_si_cambio_ip()
 
     registro = open(os.path.join(RAIZ, "resultados", "audio.log"), "w", encoding="utf-8")

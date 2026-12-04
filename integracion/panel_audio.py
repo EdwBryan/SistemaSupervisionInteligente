@@ -55,6 +55,11 @@ def _api(ruta, datos=None):
         return None
 
 
+# Modelo de voz de AUDIO: se entrena con las voces del salon, que son datos
+# personales, asi que no viene en el repositorio (README: "Que no viene en el repositorio y como crearlo")
+MODELO_AUDIO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "audio", "modelo_asistencia", "salidas", "modelo.joblib")
+
 RUTA_BD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "audio", "servidor", "asistencia.db")
 
@@ -641,10 +646,22 @@ def mostrar_modulo_audio(anfitrion, url_nivel=None):
 
     datos = _api("/api/estado")
 
+    if datos is None and not os.path.exists(MODELO_AUDIO):
+        st.info(
+            "Falta el **modelo de voz del salón** (`audio/modelo_asistencia/salidas/modelo.joblib`). "
+            "No viene en el repositorio porque se hace con las voces de los alumnos, que son datos "
+            "personales. Cada quien lo crea con las voces de su grupo: ver *Qué no viene en el repositorio y cómo crearlo* "
+            "en el README.\n\n"
+            "Mientras tanto, la voz también funciona en la sección **Video** (asistencia, "
+            "transcripción y alertas con el micrófono de la laptop).",
+            icon=":material/model_training:"
+        )
+        return
+
     if datos is None:
         st.warning(
             f"El sistema de AUDIO no está corriendo ({URL_AUDIO}). Ábrelo con INICIAR.bat "
-            "(carpeta `audio` dentro del proyecto).",
+            "(o `./INICIAR.sh` en Linux/macOS).",
             icon=":material/mic_off:"
         )
         return

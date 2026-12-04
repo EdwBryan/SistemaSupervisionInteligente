@@ -105,6 +105,9 @@ en [`audio/voz_examen/README.md`](audio/voz_examen/README.md).
    (transcripción, voces, asistencia, participación y alertas). También se bajan con los
    botones del cuadro.
 
+Sin lista de alumnos (ver *Qué no viene en el repositorio*), igual transcribe y separa las voces, pero quien da
+asistencia sale como «Voz 1», «Voz 2»…, porque no hay nombres con qué comparar lo que dice.
+
 `AUDIO_APAGADO=1` deja el video exactamente como antes, sin micrófono.
 
 **Qué cambia fuera de `audio/voz_examen/`**: `integracion/camara_video.py` (abre el micrófono
@@ -126,3 +129,37 @@ Las capturas de las alarmas (`video/alertas/`), los resultados generados (`resul
 - **Sección "Privacidad y datos":** leyes del Perú (Constitución, Código Civil, Ley 29733 y su reglamento D.S. 016-2024-JUS, Ley 31814), normas ISO (27001, 27002, 27701, 29100, 42001) y cómo las cumple el sistema. El texto está en [`PRIVACIDAD.md`](PRIVACIDAD.md).
 
 Código: `integracion/privacidad.py`.
+
+### Qué no viene en el repositorio y cómo crearlo
+
+Las voces y la lista del salón son datos personales: cada quien las crea en su laptop, con las
+personas que acepten grabar. Sin ellas la página abre igual: **Video, Imágenes, Predicciones y
+la voz de la sección Video funcionan**. Solo la pestaña **Asistencia** (celulares) queda
+desactivada y explica qué falta.
+
+| Falta | Para qué | Cómo se crea |
+|---|---|---|
+| `audio/modelo_asistencia/salidas/modelo.joblib` | Pestaña Asistencia: reconocer quién responde «presente» | Pasos de abajo |
+| `audio/modelo_asistencia/datos/estudiantes.csv` | Lista del salón (la usan Asistencia y la voz de Video) | Paso 3 de abajo |
+| Modelos de voz ECAPA y Whisper | Voz de la sección Video | Se descargan solos la primera vez |
+
+Crear el modelo de la pestaña Asistencia. Hacen falta **al menos 2 personas**. Usar el Python
+del proyecto: `.venv\Scripts\python` en Windows o `.venv/bin/python` en Linux/macOS.
+
+1. Escribir los nombres en `audio/registro_voces/estudiantes.csv` (columna `nombre_completo`,
+   uno por fila).
+2. Grabar las voces: en `audio/registro_voces/`, `python lanzar.py --pin 4821 --pin-admin 9370`
+   (necesita `cloudflared`). Cada persona abre el link en su celular, pone el PIN, elige su
+   nombre, acepta el consentimiento y graba las 12 frases (unos 3 minutos).
+3. Copiar `audio/registro_voces/grabaciones/sesion1/` a
+   `audio/modelo_asistencia/datos/grabaciones/sesion1/`, y crear
+   `audio/modelo_asistencia/datos/estudiantes.csv` con las columnas
+   `id,apellidos,nombres,apellido1,apellido2`. El `id` va en minúsculas, apellidos y nombres
+   unidos con `_`: por ejemplo `perez_gomez_ana_lucia,Perez Gomez,Ana Lucia,Perez,Gomez`.
+4. En `audio/modelo_asistencia/`: `python preparar_datos.py` (revisa las grabaciones) y
+   `python entrenar.py` (unos minutos; crea `salidas/modelo.joblib`).
+5. Volver a abrir con `INICIAR.bat` o `./INICIAR.sh`.
+
+Detalle en [`audio/modelo_asistencia/README.md`](audio/modelo_asistencia/README.md). No se
+debe subir nada de esto al repositorio ni compartirlo por otro medio (ZIP, RAR, Drive): el
+`.gitignore` ya lo deja fuera.
