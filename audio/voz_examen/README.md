@@ -57,6 +57,19 @@ Los archivos van a `resultados/voz_examen/<fecha_hora>/` en la app integrada, o 
 `asistencia.csv` y `participacion.csv` se reescriben con cada cambio, así que se pueden leer
 mientras el sistema corre. Todo va en UTF-8 con BOM, para que Excel muestre bien las tildes.
 
+## Todo en un solo archivo
+
+`pipeline_completo.py` es la unión de los módulos de esta carpeta (config, captura, voces,
+nombres, boca, salida y supervisor) en un solo archivo, para leerlo o mostrarlo de corrido. Se prueba
+con una grabación, sin cámara:
+
+```bash
+python audio/voz_examen/pipeline_completo.py grabacion.wav
+```
+
+Imprime la transcripción, la asistencia y las alertas, y deja los CSV en `resultados/`. La app usa los
+módulos; si se cambian, este archivo se vuelve a generar.
+
 ## Instalar y usar
 
 App integrada: `INICIAR.bat` ya lo instala todo (`requisitos.txt` incluye

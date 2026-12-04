@@ -72,15 +72,20 @@ Forma de trabajo:
 - Cada inicio da un link y una clave **nuevos**. Al cerrar la ventana negra, todo se apaga (el link viejo da error 1033).
 - Mientras haya celulares conectados, el micrófono de la laptop se pausa solo.
 
-## Voz en el examen (rama `audio-voz`): cómo probarlo
+## Voz en el examen (grupo AUDIO): cómo probarlo
 
 Agrega a la sección **Video** el micrófono de la laptop: asistencia por voz, transcripción,
 participación y alertas que cruzan la voz con la cámara. No hay pestaña nueva. Detalle completo
 en [`audio/voz_examen/README.md`](audio/voz_examen/README.md).
 
+Todo el pipeline de voz también está unido en un solo archivo,
+[`audio/voz_examen/pipeline_completo.py`](audio/voz_examen/pipeline_completo.py). Se prueba solo, sin
+cámara, con una grabación: `python audio/voz_examen/pipeline_completo.py grabacion.wav` muestra la
+transcripción, la asistencia y las alertas, y deja los CSV en `audio/voz_examen/resultados/`.
+
 **Correrlo**
 
-1. Bajar la rama: `git fetch` y `git switch audio-voz`, o descargar el ZIP de la rama.
+1. Bajar el repositorio: `git clone https://github.com/EdwBryan/SistemaSupervisionInteligente.git`, o **Code → Download ZIP**.
 2. Si ya tenían el entorno (`.venv`), instalar lo nuevo una vez:
    - Windows: `.venv\Scripts\python -m pip install -r requisitos.txt`
    - Linux/macOS: `.venv/bin/python -m pip install -r requisitos.txt`
